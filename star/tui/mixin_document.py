@@ -126,12 +126,22 @@ class DocumentMixin:
             self._build_sentence_map()  # depends on word_map
             if restore:
                 self._restore_reading_position()  # scroll to last position
+                # The load is finished and "Opened" / "Resumed at" have been
+                # said: now what a settings migration changed can stay on the
+                # status line.  notify() belongs to the loop thread, so queue it.
+                if getattr(self.settings, "migration_notes", None):
+                    self._bg_queue.put(self._show_migration_notes)
             elif 0 <= anchor_word < len(self.doc.word_map):
                 dest = self.doc.word_map[anchor_word].disp_line
                 total = len(self.rendered)
                 self.scroll = max(0, min(dest, total - 1)) if total else 0
 
         threading.Thread(target=_build, daemon=True).start()
+
+    def _show_migration_notes(self) -> None:
+        """Show, once, what a settings migration changed (loop thread only)."""
+        if getattr(self.settings, "migration_notes", None):
+            self.notify(self.settings.take_migration_notes(), dur=30.0)
 
     # ── Sentence map ──────────────────────────────────────────────────
 

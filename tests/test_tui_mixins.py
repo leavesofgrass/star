@@ -868,3 +868,55 @@ def test_previous_sentence_steps_back_from_the_new_position():
     assert app.messages[-1][0].startswith("← Sentence 4/12")
     app._skip_prev_sentence()
     assert app.messages[-1][0].startswith("← Sentence 3/12")
+
+
+# ── Settings migration notes (0.1.34) ────────────────────────────────────────
+
+
+def test_migration_note_outlives_the_first_document_load(monkeypatch):
+    """What a settings migration changed is the last word on the status line
+    after the first document has loaded: neither "Opened" nor "Resumed at"
+    replaces it, and it is shown once."""
+    import queue
+
+    import star.tui.mixin_document as md_mod
+    from star.settings import Settings
+    from star.tui.app import StarApp
+
+    monkeypatch.setattr(md_mod.threading, "Thread", _SyncThread)
+    doc, _rendered = _doc_from_md()
+
+    class _LoadingApp(_PosApp):
+        notify = StarApp.notify  # the real status line
+        _poll_bg_queue = StarApp._poll_bg_queue
+
+        def __setattr__(self, name, value):
+            if name == "message":
+                self.__dict__.setdefault("shown", []).append(value)
+            self.__dict__[name] = value
+
+    app = _LoadingApp()
+    app.settings = Settings()
+    app.settings._data["tts_backend"] = "silent"
+    app.settings._data["reading_positions"] = {
+        doc.path: {"offset": doc.word_map[-1].tts_offset, "pct": 90, "ts": "t"}
+    }
+    app.settings.migration_notes = ["One choice changed.", "Another did too."]
+    app._load_queue = queue.Queue()
+    app._bg_queue = queue.Queue()
+    app._load_queue.put(doc)
+
+    for _turn in range(3):  # the run loop's own order
+        app._poll_load_queue()
+        app._poll_bg_queue()
+
+    note = "One choice changed. Another did too."
+    assert any(m.startswith("Resumed at") for m in app.shown)
+    assert any(m.startswith("Opened: ") for m in app.shown)
+    assert app.message == note
+
+    app._load_queue.put(doc)  # a second load does not bring it back
+    for _turn in range(3):
+        app._poll_load_queue()
+        app._poll_bg_queue()
+    assert app.shown.count(note) == 1

@@ -460,3 +460,51 @@ def test_bare_less_than_in_prose_survives_render(window):
     assert "bold" in text and "<b>" not in text
     # …and inline code shows its angle brackets literally.
     assert "<code>" in text
+
+
+def test_migration_note_outlives_the_first_document_load(qapp, tmp_path, monkeypatch):
+    """What a settings migration changed is the last word on the status line
+    after the first document has loaded: neither "Opened" nor "Resumed at"
+    replaces it, and it is announced once."""
+    import time
+
+    from star.gui import main_window
+    from star.settings import Settings
+
+    book = tmp_path / "book.md"
+    book.write_text("# A book\n\nOne two three four five six.\n", encoding="utf-8")
+    settings = Settings()
+    settings._data["tts_backend"] = "silent"
+    settings._data["reading_positions"] = {
+        str(book): {"offset": 12, "pct": 50, "ts": "2026-10-17T10:00:00"}
+    }
+    settings.migration_notes = ["One choice changed.", "Another did too."]
+    note = "One choice changed. Another did too."
+    announced = []
+    monkeypatch.setattr(main_window, "announce", lambda _w, text: announced.append(text))
+
+    win = main_window.StarWindow(settings, str(book))
+    try:
+        shown, loaded = [], []
+        win.statusBar().messageChanged.connect(shown.append)
+        # Connected last, so it runs after every slot of star's own.
+        win._restore_signal.connect(
+            lambda: loaded.append(True), main_window._QUEUED
+        )
+        deadline = time.monotonic() + 30  # only bounds a failure
+        while not loaded and time.monotonic() < deadline:
+            qapp.processEvents()
+            time.sleep(0.01)
+        assert loaded, "the first document never finished loading"
+        assert any(m.startswith("Opened: ") for m in shown)
+        assert any(m.startswith("Resumed at") for m in shown)
+        assert win.statusBar().currentMessage() == note
+        assert announced.count(note) == 1
+
+        # A second load does not bring it back.
+        win._restore_signal.emit()
+        qapp.processEvents()
+        assert shown.count(note) == 1
+    finally:
+        win.close()
+        qapp.processEvents()

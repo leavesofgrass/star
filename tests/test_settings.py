@@ -11,7 +11,7 @@ import json
 import pytest
 
 import star.settings as settings_mod
-from star.settings import DEFAULTS, Settings
+from star.settings import DEFAULTS, SETTINGS_VERSION, Settings
 
 
 @pytest.fixture
@@ -183,3 +183,179 @@ def test_eloquence_license_ack_survives_a_restart(settings_file):
     restarted = Settings()
     assert restarted.get("eloquence_license_ack") is True
     assert license_acknowledged(restarted) is True
+
+
+# ── The settings version and its migration steps (0.1.34) ────────────────────
+
+
+def _write(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def _on_disk(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def step_runs(monkeypatch):
+    """Record every migration step that runs, in order; the steps still work."""
+    runs = []
+
+    def recording(number, step):
+        def run(data):
+            runs.append(number)
+            return step(data)
+
+        return number, run
+
+    monkeypatch.setattr(
+        settings_mod,
+        "_MIGRATIONS",
+        tuple(recording(n, step) for n, step in settings_mod._MIGRATIONS),
+    )
+    return runs
+
+
+@pytest.fixture
+def saves(monkeypatch):
+    """Count the saves; each one still writes the file."""
+    calls = []
+    real_save = Settings.save
+
+    def save(self):
+        calls.append(1)
+        real_save(self)
+
+    monkeypatch.setattr(Settings, "save", save)
+    return calls
+
+
+def _all_steps():
+    return [number for number, _step in settings_mod._MIGRATIONS]
+
+
+def test_migration_steps_are_numbered_from_one_and_end_at_the_newest_version():
+    assert _all_steps() == list(range(1, SETTINGS_VERSION + 1))
+    assert DEFAULTS["settings_version"] == SETTINGS_VERSION
+
+
+def test_fresh_profile_runs_no_step_and_saves_the_newest_version(
+    settings_file, step_runs, saves
+):
+    s = Settings()
+    assert step_runs == []
+    assert saves == [] and not settings_file.exists()  # loading writes nothing
+    assert s.get("settings_version") == SETTINGS_VERSION
+    s.save()
+    assert _on_disk(settings_file)["settings_version"] == SETTINGS_VERSION
+
+
+def test_file_without_a_version_runs_every_step_once(settings_file, step_runs, saves):
+    _write(settings_file, {"qt_font_family": "Georgia", "tts_rate": 300})
+    s = Settings()
+    assert step_runs == _all_steps()
+    assert s.get("qt_font_family") == DEFAULTS["qt_font_family"]
+    # Saved once, at load: the upgraded file is on disk before anything is set.
+    assert saves == [1]
+    disk = _on_disk(settings_file)
+    assert disk["settings_version"] == SETTINGS_VERSION
+    assert disk["qt_font_family"] == DEFAULTS["qt_font_family"]
+    assert disk["tts_rate"] == 300  # a value no step names is untouched
+
+    Settings()  # the next start
+    assert step_runs == _all_steps()
+    assert saves == [1]
+
+
+def test_file_at_the_newest_version_keeps_a_value_a_step_would_change(
+    settings_file, step_runs, saves
+):
+    """Georgia chosen on purpose, after the upgrade, stays chosen."""
+    _write(
+        settings_file,
+        {"settings_version": SETTINGS_VERSION, "qt_font_family": "Georgia"},
+    )
+    before = settings_file.read_bytes()
+    s = Settings()
+    assert s.get("qt_font_family") == "Georgia"
+    assert step_runs == [] and saves == []
+    assert settings_file.read_bytes() == before
+
+
+def test_file_from_a_newer_star_runs_nothing_and_keeps_its_number(
+    settings_file, step_runs, saves
+):
+    newer = SETTINGS_VERSION + 5
+    _write(settings_file, {"settings_version": newer, "qt_font_family": "Georgia"})
+    s = Settings()
+    assert step_runs == [] and saves == []
+    assert s.get("settings_version") == newer
+    assert s.get("qt_font_family") == "Georgia"
+    s.set("tts_rate", 300)
+    assert _on_disk(settings_file)["settings_version"] == newer
+
+
+@pytest.mark.parametrize("version", ["1", 99.0, None, [99], True, False])
+def test_a_version_that_is_not_an_integer_counts_as_zero(
+    settings_file, step_runs, version
+):
+    _write(settings_file, {"settings_version": version, "qt_font_family": "Georgia"})
+    s = Settings()
+    assert step_runs == _all_steps()
+    assert s.get("qt_font_family") == DEFAULTS["qt_font_family"]
+    assert type(_on_disk(settings_file)["settings_version"]) is int
+
+
+@pytest.mark.parametrize(
+    "damaged",
+    [
+        b'{"qt_font_family": "Georgia", ',  # cut short
+        b'{"tts_voice": "Ren\xe9"}',  # not UTF-8
+        b'["Georgia"]',  # JSON, but not an object
+        b"",
+    ],
+    ids=["cut-short", "not-utf8", "not-an-object", "empty"],
+)
+def test_a_damaged_file_runs_no_step_and_is_not_overwritten(
+    settings_file, step_runs, saves, damaged
+):
+    settings_file.parent.mkdir(parents=True)
+    settings_file.write_bytes(damaged)
+    s = Settings()
+    assert step_runs == [] and saves == []
+    assert settings_file.read_bytes() == damaged
+    assert s.load_error
+    assert s.get("qt_font_family") == DEFAULTS["qt_font_family"]
+
+
+def test_a_failed_save_after_a_migration_does_not_stop_star(settings_file, monkeypatch):
+    _write(settings_file, {"qt_font_family": "Georgia"})
+    before = settings_file.read_bytes()
+
+    def refuse(*_args, **_kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(settings_mod.os, "replace", refuse)
+    s = Settings()  # must not raise
+    assert s.get("qt_font_family") == DEFAULTS["qt_font_family"]
+    assert settings_file.read_bytes() == before
+
+
+def test_migration_notes_are_joined_given_once_and_never_saved(
+    settings_file, monkeypatch
+):
+    monkeypatch.setattr(
+        settings_mod,
+        "_MIGRATIONS",
+        (
+            (1, lambda data: ["The first thing changed."]),
+            (2, lambda data: []),
+            (3, lambda data: ["So did another."]),
+        ),
+    )
+    _write(settings_file, {"tts_rate": 300})
+    s = Settings()
+    assert "changed" not in settings_file.read_text(encoding="utf-8")
+    assert s.take_migration_notes() == "The first thing changed. So did another."
+    assert s.take_migration_notes() == ""

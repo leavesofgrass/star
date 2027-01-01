@@ -15,7 +15,15 @@ _log = _logging.getLogger("star.settings")
 # Preferences chooser and the TUI's M-x whisper-model both offer this list.
 WHISPER_MODELS = ["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"]
 
+#: The newest settings version: the number of the last migration step below
+#: (see ``_MIGRATIONS``).  Adding a step means raising this by one.
+SETTINGS_VERSION = 1
+
 DEFAULTS: Dict[str, Any] = {
+    # Which migration steps a settings file has been through (an integer).  A
+    # fresh profile starts at the newest version; a file without the key is
+    # version 0.  Written by star, never chosen by the user.
+    "settings_version": SETTINGS_VERSION,
     "theme": "galaxy",
     # ── OS colour-scheme / contrast following (Qt GUI) ────────────────────
     # When True, star queries the OS appearance on startup (Qt 6.5+
@@ -347,12 +355,84 @@ DEFAULTS: Dict[str, Any] = {
 }
 
 # Keys that no longer exist in DEFAULTS but must still LOAD from older
-# settings files so _migrate() can convert them (a key dropped here before
-# _migrate runs would silently lose the user's value).  _migrate pops each
-# one, so they never persist back out.
+# settings files so a migration step can convert them (a key dropped here
+# before the step runs would silently lose the user's value).  _migrate pops
+# each one, so they never persist back out.
 _LEGACY_KEYS = frozenset({
     "qt_rsvp_context",  # 0.1.27: split into qt_rsvp_show_prev / _show_next
 })
+
+# =============================================================================
+# Migration steps
+# =============================================================================
+#
+# A step upgrades a settings file written by an earlier star.  Each one runs
+# once per file: when the file's version is below the step's number.  After
+# the steps the file is at SETTINGS_VERSION.  Rules for a new step:
+#
+# * append it to _MIGRATIONS with the next number and raise SETTINGS_VERSION;
+# * never change or reorder a released step;
+# * it changes the data in place, and returns the notes the user should hear
+#   at startup (usually none).  A note puts its meaning in its first 40
+#   characters, in words, and ends with a period (several are joined).
+
+
+def _migrate_early_defaults(data: Dict[str, Any]) -> List[str]:
+    """Step 1: the special cases that ran on every load before versions existed.
+
+    Older versions persisted every default into settings.json, which means
+    deprecated defaults (the serif ``Georgia`` display font and the lagging
+    ``0.85`` highlight speed) would otherwise be pinned forever.  Only values
+    that exactly match the old default are replaced.
+    """
+    if data.get("qt_font_family") == "Georgia":
+        # Serif default deprecated for reading-accessibility reasons.
+        data["qt_font_family"] = _default_sans_font()
+    if data.get("highlight_speed") == 0.85:
+        data["highlight_speed"] = 1.0
+    # 0.1.27 theme renames (obsidian→galaxy, zed-one-*→one-*): migrate the
+    # saved theme and every profile's theme so old settings keep working.
+    # Imported lazily — themes.py imports the runtime hub, and settings is
+    # constructed very early.
+    try:
+        from .themes import LEGACY_THEME_ALIASES as _ALIASES
+    except Exception:  # pragma: no cover - defensive
+        _ALIASES = {}
+    if data.get("theme") in _ALIASES:
+        data["theme"] = _ALIASES[str(data["theme"])]
+    # 0.1.27: the combined RSVP context switch split into independent
+    # prev/next toggles — carry the saved value over to both.  Plain
+    # assignment (not setdefault): the defaults were already merged in,
+    # and the new keys cannot have been user-set while the old key still
+    # exists, so the migrated value always wins.
+    if "qt_rsvp_context" in data:
+        ctx = bool(data.pop("qt_rsvp_context"))
+        data["qt_rsvp_show_prev"] = ctx
+        data["qt_rsvp_show_next"] = ctx
+    for _profile in (data.get("profiles") or {}).values():
+        if isinstance(_profile, dict) and _profile.get("theme") in _ALIASES:
+            _profile["theme"] = _ALIASES[str(_profile["theme"])]
+    return []
+
+
+#: The migration steps in order: (number, step).
+_MIGRATIONS: "Tuple[Tuple[int, Callable[[Dict[str, Any]], List[str]]], ...]" = (
+    (1, _migrate_early_defaults),
+)
+
+
+def _version_of(raw: Dict[str, Any]) -> int:
+    """Return the settings version a file's own contents name.
+
+    A file without the key, or with a value that is not an integer, is
+    version 0.  ``true`` and ``false`` are not integers here, although Python
+    counts them as 1 and 0.
+    """
+    version = raw.get("settings_version")
+    if isinstance(version, int) and not isinstance(version, bool):
+        return version
+    return 0
+
 
 # =============================================================================
 # Settings manager
@@ -367,11 +447,21 @@ class Settings:
         # Set when the settings file existed but could not be read: the UIs
         # surface it once at startup so a reset never happens invisibly.
         self.load_error: str = ""
+        # What a migration changed that the user should know about.  Kept in
+        # memory only; the UIs show it once, after the first document has
+        # finished loading (take_migration_notes).
+        self.migration_notes: List[str] = []
         self._load()
 
     def _load(self) -> None:
+        # No file at all, or one that could not be read or parsed, counts as
+        # the newest version: no step runs and nothing is saved, so a damaged
+        # file is never overwritten by a migration.
+        file_version = SETTINGS_VERSION
         try:
             raw = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+            if not isinstance(raw, dict):
+                raise ValueError("the file does not hold a JSON object")
             # Accept all known keys (plus legacy keys _migrate converts), and
             # merge nested dicts that may have grown.
             for k, v in raw.items():
@@ -384,9 +474,11 @@ class Settings:
                         self._data[k] = merged
                     else:
                         self._data[k] = v
+            file_version = _version_of(raw)
         except FileNotFoundError:
             pass  # first launch — defaults are correct, not an error
-        except (json.JSONDecodeError, OSError) as exc:
+        except (ValueError, OSError) as exc:
+            # ValueError covers broken JSON and text that is not UTF-8.
             # A corrupt or unreadable settings file resets every preference to
             # default — and the next save() would atomically overwrite the
             # evidence, permanently destroying reading positions, highlights,
@@ -405,44 +497,37 @@ class Settings:
                 "Settings file was unreadable and has been reset to defaults"
                 + (f" — backup saved to {backup}" if backup else "")
             )
-        self._migrate()
+        self._migrate(file_version)
 
-    def _migrate(self) -> None:
-        """Upgrade settings files written by earlier versions.
+    def _migrate(self, file_version: int) -> None:
+        """Run the migration steps a file at *file_version* has not had.
 
-        Older versions persisted every default into settings.json, which means
-        deprecated defaults (the serif ``Georgia`` display font and the
-        lagging ``0.85`` highlight speed) would otherwise be pinned forever.
-        We only replace values that exactly match the old default, so a user's
-        deliberate choice is never overridden.
+        Saves once when any step ran, so the migrated file is on disk from the
+        first start; a failed save is logged and star carries on (see
+        :meth:`save`).  A file from a newer star is left alone, number
+        included.
         """
-        if self._data.get("qt_font_family") == "Georgia":
-            # Serif default deprecated for reading-accessibility reasons.
-            self._data["qt_font_family"] = _default_sans_font()
-        if self._data.get("highlight_speed") == 0.85:
-            self._data["highlight_speed"] = 1.0
-        # 0.1.27 theme renames (obsidian→galaxy, zed-one-*→one-*): migrate the
-        # saved theme and every profile's theme so old settings keep working.
-        # Imported lazily — themes.py imports the runtime hub, and settings is
-        # constructed very early.
-        try:
-            from .themes import LEGACY_THEME_ALIASES as _ALIASES
-        except Exception:  # pragma: no cover - defensive
-            _ALIASES = {}
-        if self._data.get("theme") in _ALIASES:
-            self._data["theme"] = _ALIASES[str(self._data["theme"])]
-        # 0.1.27: the combined RSVP context switch split into independent
-        # prev/next toggles — carry the saved value over to both.  Plain
-        # assignment (not setdefault): the defaults were already merged in,
-        # and the new keys cannot have been user-set while the old key still
-        # exists, so the migrated value always wins.
-        if "qt_rsvp_context" in self._data:
-            ctx = bool(self._data.pop("qt_rsvp_context"))
-            self._data["qt_rsvp_show_prev"] = ctx
-            self._data["qt_rsvp_show_next"] = ctx
-        for _profile in (self._data.get("profiles") or {}).values():
-            if isinstance(_profile, dict) and _profile.get("theme") in _ALIASES:
-                _profile["theme"] = _ALIASES[str(_profile["theme"])]
+        pending = [step for number, step in _MIGRATIONS if file_version < number]
+        for step in pending:
+            self.migration_notes.extend(step(self._data))
+        # A retired key must never be written back, whatever version the file
+        # it came from claimed to be.
+        for key in _LEGACY_KEYS:
+            self._data.pop(key, None)
+        if pending:
+            self._data["settings_version"] = SETTINGS_VERSION
+            self.save()
+
+    def take_migration_notes(self) -> str:
+        """Return the migration notes as one message, once.
+
+        Both UIs call this after the first document load has finished.  The
+        notes are forgotten as they are returned; "" means there is nothing
+        to say.
+        """
+        message = " ".join(self.migration_notes)
+        self.migration_notes.clear()
+        return message
 
     def save(self) -> None:
         # Write atomically: serialize to a temp file in the same directory,

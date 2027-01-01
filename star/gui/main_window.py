@@ -557,6 +557,9 @@ class StarWindow(AidDialogsMixin, ChromeMixin, CommandsMixin, TocMixin, Highligh
         # After the position is restored: honor tts_auto_play (slots run in
         # connection order, so the cursor is already at the saved spot).
         self._restore_signal.connect(self._qt_maybe_auto_play, _QUEUED)
+        # Last of all: what a settings migration changed, so neither "Opened"
+        # nor "Resumed at" can replace it on the status line.
+        self._restore_signal.connect(self._show_migration_notes, _QUEUED)
         # Wire the pagination initial-window render → main thread.
         self._paginate_signal.connect(self._page_render_initial_window, _QUEUED)
         # Wire the OpenDyslexic prefetch-complete callback → main thread.
@@ -729,6 +732,21 @@ class StarWindow(AidDialogsMixin, ChromeMixin, CommandsMixin, TocMixin, Highligh
             return
         self.statusBar().showMessage(msg, 30000)
         announce(self, msg)
+
+    def _show_migration_notes(self) -> None:
+        """Show + announce, once, what a settings migration changed.
+
+        Runs on _restore_signal, when the first document has finished loading
+        and its "Opened" and "Resumed at" messages have been shown.  The note
+        stays on the status line until another message replaces it.
+        """
+        if not self._modal_ok():
+            return  # queued delivery on a closing window
+        if not getattr(self.settings, "migration_notes", None):
+            return
+        msg = self.settings.take_migration_notes()
+        self.statusBar().showMessage(msg)
+        announce(self.editor, msg)
 
     # ── Bundled documentation (README, welcome) ───────────────────────
     # Thin delegates to star/_bundled.py — shared with the TUI so both UIs
