@@ -209,7 +209,10 @@ def test_plugin_guide_example_gets_word_events(monkeypatch):
         Path(__file__).parent.parent / "docs" / "plugins-developing.md"
     ).read_text(encoding="utf-8")
     flags = [k for k, v in vars(TTSBackend).items() if isinstance(v, bool)]
-    assert sorted(flags) == ["emits_word_events", "word_events_paced"]
+    assert sorted(flags) == [
+        "audio_clock", "can_pause", "emits_word_events",
+        "live_rate", "silence", "word_events_paced",
+    ]
     for flag in flags:
         assert f"**`{flag}`** (default `{getattr(TTSBackend, flag)}`)" in guide
 

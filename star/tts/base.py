@@ -32,6 +32,18 @@ class TTSBackend(abc.ABC):
     #: its estimate within one word of the last event instead of four.
     word_events_paced: bool = False
 
+    #: True when star plays this engine's audio through an ``AudioSink`` and can count samples.
+    audio_clock: bool = False
+
+    #: True when a rate change takes effect inside the utterance being spoken.
+    live_rate: bool = False
+
+    #: True when :meth:`pause` and :meth:`resume` hold and continue the speech in place.
+    can_pause: bool = False
+
+    #: True when star can add silence to this engine's audio; else it delays the next utterance.
+    silence: bool = False
+
     @abc.abstractmethod
     def available(self) -> bool:
         return False
@@ -49,6 +61,19 @@ class TTSBackend(abc.ABC):
     @abc.abstractmethod
     def stop(self) -> None:
         pass
+
+    def pause(self) -> None:
+        """Pause in place.  Called only when :attr:`can_pause` is True."""
+
+    def resume(self) -> None:
+        """Go on from where :meth:`pause` stopped."""
+
+    def effective_wpm(self) -> Optional[float]:
+        """Return the measured words per minute at the current voice and rate.
+
+        None when it has not been measured.
+        """
+        return None
 
     def set_rate(self, wpm: int) -> None:
         pass

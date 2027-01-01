@@ -210,6 +210,23 @@ class MyTimedBackend(MyBackend):
         threading.Thread(target=run, daemon=True).start()
 ```
 
+### Attributes star does not read yet
+
+These are named now so that an engine can be written for them.
+
+- **`audio_clock`** (default `False`): star plays your engine's audio itself and
+  times the words by counting samples. star does not read it yet in this version.
+- **`live_rate`** (default `False`): a new reading rate takes effect inside the
+  text being spoken. star does not read it yet in this version.
+- **`can_pause`** (default `False`): your engine's `pause()` and `resume()` hold
+  the speech and go on from the same place. star does not read it yet in this
+  version, or call those two methods.
+- **`silence`** (default `False`): star can add silence to your engine's audio
+  for a pause. star does not read it yet in this version.
+
+`effective_wpm()` will return the measured words per minute, or `None` when not
+measured. star does not call it yet in this version.
+
 ---
 
 ## Exporters (`star.exporters`)
