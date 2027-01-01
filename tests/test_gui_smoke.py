@@ -508,3 +508,53 @@ def test_migration_note_outlives_the_first_document_load(qapp, tmp_path, monkeyp
     finally:
         win.close()
         qapp.processEvents()
+
+
+@pytest.mark.parametrize("saved", ["the default", "no value", "not a number"])
+def test_by_default_the_painted_word_is_the_spoken_word(qapp, saved):
+    """The highlight paints the word being heard, not the one after it: with
+    the default, and with every fallback for a missing or broken value."""
+    from types import SimpleNamespace
+
+    from star.gui.main_window import StarWindow
+    from star.settings import Settings
+
+    settings = Settings()
+    settings._data["tts_backend"] = "silent"
+    win = StarWindow(settings)
+    try:
+        qapp.processEvents()  # let the async welcome render land first
+        text = "alpha beta gamma delta epsilon"
+        words = text.split()
+        win.editor.setPlainText(text)
+        win._qt_word_map = [text.index(w) for w in words]
+        win.doc = SimpleNamespace(
+            path="", title="t", format="markdown", markdown="",
+            word_map=[SimpleNamespace(tts_len=len(w), word=w) for w in words],
+        )
+        if saved == "no value":
+            del settings._data["highlight_lead_words"]
+        elif saved == "not a number":
+            settings._data["highlight_lead_words"] = "one"
+        fed = []
+        if saved != "not a number":
+            win._rsvp_overlay = SimpleNamespace(
+                isVisible=lambda: True,
+                update_word=lambda *shown: fed.append(shown),
+                hide=lambda: None,
+            )
+        win._apply_word_highlight(2, win._hl_session)
+        painted = [
+            s.cursor.selectedText()
+            for s in win.editor.extraSelections()
+            if s.cursor.hasSelection()
+        ]
+        assert painted[-1] == "gamma"
+        if fed:  # the one-word reading overlay shows the same word
+            assert fed == [("beta", "gamma", "delta")]
+        else:
+            assert saved == "not a number"
+    finally:
+        win._rsvp_overlay = None
+        win.close()
+        qapp.processEvents()

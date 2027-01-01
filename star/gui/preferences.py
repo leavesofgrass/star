@@ -307,7 +307,7 @@ class PreferencesDialog(QDialog):
 
         self.lead_spin = QSpinBox()
         self.lead_spin.setRange(-5, 5)
-        self.lead_spin.setValue(int(self.settings.get("highlight_lead_words", 1)))
+        self.lead_spin.setValue(int(self.settings.get("highlight_lead_words", 0)))
         form.addRow(tr("Lead / lag (words):"), self.lead_spin)
 
         self.gran_box = QComboBox()

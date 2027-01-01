@@ -17,7 +17,7 @@ WHISPER_MODELS = ["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo
 
 #: The newest settings version: the number of the last migration step below
 #: (see ``_MIGRATIONS``).  Adding a step means raising this by one.
-SETTINGS_VERSION = 1
+SETTINGS_VERSION = 2
 
 DEFAULTS: Dict[str, Any] = {
     # Which migration steps a settings file has been through (an integer).  A
@@ -272,7 +272,9 @@ DEFAULTS: Dict[str, Any] = {
     "tui_caret_follow_speech": True,
     # ── Karaoke word-highlight tuning — Qt GUI (highlight_speed is shared) ─
     "highlight_style": "background",  # background|underline|box|bold|color
-    "highlight_lead_words": 1,  # advance the visual highlight N words (lead/lag)
+    # Words the painted highlight runs ahead of (+) or behind (-) the voice;
+    # 0 paints the word being heard.
+    "highlight_lead_words": 0,
     # ── Highlight granularity — TUI + Qt GUI ─────────────
     # "word"     — highlight the single word being spoken (default).
     # "sentence" — highlight the whole sentence being spoken (less flicker).
@@ -415,9 +417,35 @@ def _migrate_early_defaults(data: Dict[str, Any]) -> List[str]:
     return []
 
 
+def _settings_and_profiles(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Return *data* and every stored profile in it, each to be migrated.
+
+    A profile holds copies of settings (``PROFILE_KEYS`` in ``star/stats.py``),
+    so a step that changes one of those keys must change the profiles too, or
+    loading an old profile would bring the old value back.
+    """
+    profiles = data.get("profiles")
+    stored = profiles.values() if isinstance(profiles, dict) else ()
+    return [data, *(p for p in stored if isinstance(p, dict))]
+
+
+def _migrate_highlight_lead(data: Dict[str, Any]) -> List[str]:
+    """Step 2: the highlight paints the word being heard.
+
+    ``highlight_lead_words`` defaulted to 1, one word ahead of the voice, and
+    every default is written to the file.  Exactly 1 becomes the new default
+    of 0; any other value was chosen by the user and stays.
+    """
+    for values in _settings_and_profiles(data):
+        if values.get("highlight_lead_words") == 1:
+            values["highlight_lead_words"] = 0
+    return []
+
+
 #: The migration steps in order: (number, step).
 _MIGRATIONS: "Tuple[Tuple[int, Callable[[Dict[str, Any]], List[str]]], ...]" = (
     (1, _migrate_early_defaults),
+    (2, _migrate_highlight_lead),
 )
 
 

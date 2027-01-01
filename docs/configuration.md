@@ -28,7 +28,7 @@ Many of these settings are exercised in the [`docs/examples/`](examples/).
 
 | Key | Default | Description |
 |---|---|---|
-| `settings_version` | `1` | Which one-time upgrades this file has been through. Set by star; leave it alone. When a new star opens an older file, it upgrades the file once, saves it, and says at startup if a choice of yours had to change |
+| `settings_version` | `2` | Which one-time upgrades this file has been through. Set by star; leave it alone. When a new star opens an older file, it upgrades the file once, saves it, and says at startup if a choice of yours had to change |
 | `theme` | `"galaxy"` | Color theme: `galaxy`, `galaxy-light`, `one-dark`, `one-light`, `dark`, `light`, `contrast`, `high-contrast` (AAA low-vision), `phosphor`, `dracula`, `nord`, `solarized-dark`, `solarized-light`, `gruvbox-dark`, `tokyo-night`, `catppuccin-mocha`, `monokai`, `sepia` (warm e-reader page), `amber` (low-blue dark), `everforest-dark`, `rose-pine`, `kanagawa`, `gruvbox-light`, or the stem of any custom `.css` file in the themes folder (pre-0.1.27 names — `obsidian`, `obsidian-light`, `zed-one-dark`, `zed-one-light` — are migrated automatically). See `qt_follow_os_theme` for automatic light/dark/high-contrast switching |
 | `qt_follow_os_theme` | `true` | Qt GUI: on startup, follow the OS light/dark/high-contrast appearance and pick a matching built-in theme — unless the user has explicitly chosen one (see `qt_theme_explicit`). Set `false` to always honor the saved `theme` |
 | `qt_theme_explicit` | `false` | Set automatically the first time the user deliberately picks a theme (Choose Theme, Next Theme, or a profile that carries a theme). Once set, OS auto-detection never overrides that choice |
@@ -67,7 +67,7 @@ Many of these settings are exercised in the [`docs/examples/`](examples/).
 | `highlight_color` | `"cyan"` | TTS word highlight color (any Qt/CSS color name or `#rrggbb`) |
 | `sentence_highlight_color` | `""` | Sentence-band color in the `both` highlight granularity; empty = follow the theme's selection color (pickable in **Edit ▸ Preferences… (Ctrl+,)**, or live via the Command Palette (F2) **Tune Karaoke Highlight…**) |
 | `highlight_style` | `"background"` | Qt karaoke highlight style: `background` (filled), `underline`, `box` (wavy underline), `bold`, `color` (colored text) |
-| `highlight_lead_words` | `1` | Qt only: words the visual highlight leads (`+`) or lags (`-`) the audio |
+| `highlight_lead_words` | `0` | Qt only: words the visual highlight leads (`+`) or lags (`-`) the audio; `0` paints the word being heard, `1` the word after it |
 | `highlight_granularity` | `"word"` | Highlight by `word`, whole `sentence` (less flicker), or `both` (sentence band + word) |
 | `highlight_speed` | `1.0` | Highlight timer speed as a fraction of `tts_rate`; `1.0` = match speech exactly. The pacing guard caps how far the timer can lead confirmed audio, so values above `1.0` do not cause runaway drift. |
 | `recent_files` | `[]` | Recently opened files (populated automatically) |

@@ -449,3 +449,11 @@ def test_rate_spin_range_matches_the_rate_keys(window):
     window.settings["tts_rate"] = 590
     window._rate_change(+25)  # the Faster key: clamped at the same maximum
     assert int(window.settings["tts_rate"]) == RATE_MAX_WPM
+
+
+def test_highlight_lead_starts_at_0(window):
+    """The lead box shows 0, the word being heard, for the default and for a
+    settings object that has no value."""
+    assert _dialog(window).lead_spin.value() == 0
+    del window.settings._data["highlight_lead_words"]
+    assert _dialog(window).lead_spin.value() == 0

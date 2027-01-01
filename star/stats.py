@@ -331,6 +331,25 @@ def _export_profiles(
     }
 
 
+# The last release whose default painted the highlight one word ahead of the
+# voice.  Profiles it exported hold that default as if it had been chosen.
+_LAST_RELEASE_WITH_HIGHLIGHT_AHEAD = (0, 1, 33)
+
+
+def _exported_with_highlight_ahead(app_version: Any) -> bool:
+    """Return True if *app_version* names a release whose default was one ahead.
+
+    An export with no version, or with one that cannot be read, is not taken
+    for an old one: the values in it are kept.
+    """
+    from .update import _parse_version
+
+    if not isinstance(app_version, str):
+        return False
+    release, _is_final = _parse_version(app_version)
+    return bool(release) and release <= _LAST_RELEASE_WITH_HIGHLIGHT_AHEAD
+
+
 def _import_profiles(
     settings: "Settings", payload: Any
 ) -> "Tuple[List[str], List[str]]":
@@ -339,8 +358,10 @@ def _import_profiles(
     Cross-version by construction: keys a running version does not know
     (added later, or since removed) are dropped rather than smuggled into
     settings; legacy theme names are resolved through the same aliases the
-    settings migration uses.  Same-name profiles are overwritten — an export
-    is the user's chosen source of truth.
+    settings migration uses; and an export written by 0.1.33 or earlier has
+    its old default highlight lead of 1 turned into 0, as that migration does.
+    Same-name profiles are overwritten — an export is the user's chosen source
+    of truth.
 
     Returns ``(imported_names, dropped_keys)``.  Raises ``ValueError`` with a
     readable message when *payload* is not a profile export.
@@ -356,6 +377,7 @@ def _import_profiles(
         raise ValueError("malformed profile export ('profiles' is not an object)")
 
     known = set(PROFILE_KEYS)
+    highlight_ahead = _exported_with_highlight_ahead(payload.get("app_version"))
     profiles = dict(settings.get("profiles", {}) or {})
     imported: List[str] = []
     dropped: List[str] = []
@@ -369,6 +391,8 @@ def _import_profiles(
                 continue
             if k == "theme" and isinstance(v, str):
                 v = resolve_theme_name(v)
+            if k == "highlight_lead_words" and v == 1 and highlight_ahead:
+                v = 0
             clean[k] = v
         if clean:
             profiles[name.strip()] = clean

@@ -359,3 +359,67 @@ def test_migration_notes_are_joined_given_once_and_never_saved(
     assert "changed" not in settings_file.read_text(encoding="utf-8")
     assert s.take_migration_notes() == "The first thing changed. So did another."
     assert s.take_migration_notes() == ""
+
+
+# ── Step 2: the highlight paints the word being heard ────────────────────────
+
+
+def test_highlight_lead_defaults_to_the_word_being_heard(settings_file):
+    assert DEFAULTS["highlight_lead_words"] == 0
+    assert Settings().get("highlight_lead_words") == 0
+
+
+@pytest.mark.parametrize("version", [None, 1])
+def test_step_2_turns_the_old_default_lead_into_0_in_settings_and_profiles(
+    settings_file, version
+):
+    data = {
+        "highlight_lead_words": 1,
+        "profiles": {
+            "old default": {"highlight_lead_words": 1, "tts_rate": 200},
+            "chosen": {"highlight_lead_words": 3},
+            "none": {"tts_rate": 250},
+        },
+    }
+    if version is not None:
+        data["settings_version"] = version
+    _write(settings_file, data)
+    s = Settings()
+    assert s.get("highlight_lead_words") == 0
+    expected = {
+        "old default": {"highlight_lead_words": 0, "tts_rate": 200},
+        "chosen": {"highlight_lead_words": 3},
+        "none": {"tts_rate": 250},
+    }
+    assert s.get("profiles") == expected
+    disk = _on_disk(settings_file)
+    assert disk["highlight_lead_words"] == 0
+    assert disk["profiles"] == expected
+    assert s.migration_notes == []  # the changelog tells this one
+
+
+@pytest.mark.parametrize("lead", [3, -1, 2, 0])
+def test_step_2_keeps_every_other_saved_lead(settings_file, lead):
+    _write(settings_file, {"highlight_lead_words": lead})
+    assert Settings().get("highlight_lead_words") == lead
+
+
+def test_a_lead_of_1_chosen_after_step_2_is_kept(settings_file):
+    _write(
+        settings_file,
+        {
+            "settings_version": SETTINGS_VERSION,
+            "highlight_lead_words": 1,
+            "profiles": {"ahead": {"highlight_lead_words": 1}},
+        },
+    )
+    s = Settings()
+    assert s.get("highlight_lead_words") == 1
+    assert s.get("profiles") == {"ahead": {"highlight_lead_words": 1}}
+
+
+@pytest.mark.parametrize("profiles", [None, [], ["x"], {"x": "not a profile"}])
+def test_step_2_survives_profiles_that_are_not_profiles(profiles):
+    data = {"highlight_lead_words": 1, "profiles": profiles}
+    assert settings_mod._migrate_highlight_lead(data) == []
+    assert data == {"highlight_lead_words": 0, "profiles": profiles}

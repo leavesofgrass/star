@@ -125,3 +125,31 @@ def test_import_skips_malformed_entries_quietly(settings):
     }
     imported, _ = _import_profiles(settings, payload)
     assert imported == ["good"]
+
+
+@pytest.mark.parametrize(
+    "app_version, saved, expected",
+    [
+        ("0.1.33", 1, 0),  # the old default, written as if chosen
+        ("0.1.27", 1, 0),
+        ("0.1.33", 3, 3),  # chosen: kept
+        ("0.1.34", 1, 1),  # chosen after the change: kept
+        ("0.2.0", 1, 1),
+        ("unknown", 1, 1),  # no readable version: kept
+        (None, 1, 1),
+    ],
+)
+def test_import_reads_the_old_default_highlight_lead_as_0(
+    settings, app_version, saved, expected
+):
+    payload = {
+        "star_profiles": 1,
+        "profiles": {"reading": {"highlight_lead_words": saved, "tts_rate": 200}},
+    }
+    if app_version is not None:
+        payload["app_version"] = app_version
+    _import_profiles(settings, payload)
+    assert settings.get("profiles")["reading"] == {
+        "highlight_lead_words": expected,
+        "tts_rate": 200,
+    }
