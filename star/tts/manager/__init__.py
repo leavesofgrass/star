@@ -18,6 +18,10 @@ before; the mixins only supply behaviour.  ``_SCReader`` and the module
 constant ``_LANG_NAME_TO_CODE`` keep their identity via re-export, so
 ``from star.tts.manager import TTSManager, _SCReader`` (and anything the old
 flat module exposed) resolves unchanged.
+
+Beside it is :class:`SpeechService` (``_service.py``), which reads a document
+aloud through the engine a ``TTSManager`` has chosen, and says where the voice
+is.  The user interfaces still use ``TTSManager.speak()`` and its timer.
 """
 from ..._runtime import *  # noqa: F401,F403
 from ...settings import Settings
@@ -32,6 +36,7 @@ from ._screader import _SCReader
 from ._selection import SelectionMixin, _LANG_NAME_TO_CODE
 from ._playback import PlaybackMixin
 from ._export import ExportMixin
+from ._service import SpeechService
 
 
 class TTSManager(SelectionMixin, PlaybackMixin, ExportMixin):
@@ -44,6 +49,8 @@ class TTSManager(SelectionMixin, PlaybackMixin, ExportMixin):
     def __init__(self, settings: Settings):
         self._settings = settings
         self._backend: TTSBackend = SilentBackend()
+        # The engine and saved voice that fit_voice() last looked at.
+        self._fitted: Optional[Tuple[TTSBackend, str]] = None
         self._word_map: List["WordPos"] = []
         self._current_word_idx: int = -1
         self._on_highlight: Optional[Callable[[int], None]] = None  # callback(word_idx)
@@ -109,6 +116,7 @@ class TTSManager(SelectionMixin, PlaybackMixin, ExportMixin):
 # they are kept here so ``star.tts.manager``'s public surface is unchanged and
 # ``import *`` still rehydrates them.
 __all__ = [
+    "SpeechService",
     "TTSManager",
     "_SCReader",
     "_LANG_NAME_TO_CODE",

@@ -210,22 +210,44 @@ class MyTimedBackend(MyBackend):
         threading.Thread(target=run, daemon=True).start()
 ```
 
+### Pausing, changing the rate, and failing
+
+star's speech service (`star.tts.manager.SpeechService`) gives your engine one
+sentence at a time, 400 characters at most, and the next one after `on_done()`.
+To pause, it stops your engine, and it resumes by speaking the rest of the
+sentence from the last word heard. Two attributes tell it that your engine can
+do better. star's two interfaces do not use the service yet.
+
+- **`can_pause`** (default `False`): your engine's `pause()` and `resume()` hold
+  the speech and go on from the same place. The service then calls them.
+- **`live_rate`** (default `False`): a new reading rate takes effect inside the
+  text being spoken. Without it, the service starts an engine that reports its
+  words again from the last one, and lets any other finish its sentence.
+
+`effective_wpm()` returns the words per minute your engine really reads at its
+present rate and voice, or `None`. The highlight timer uses it. With `None`, and
+an `export_to_wav()`, the service measures the rate itself: it renders one
+sentence to a file, without a sound, once for each voice and rate.
+
+If speech fails, raise an exception in `speak()`, or set `self.last_error` to a
+short text and then call `on_done()`. The service starts your engine again from
+the last word, at most three times for a sentence, and then uses another engine.
+It does the same when your engine gives no sign of life for 12 seconds: no
+`on_word()` call from one that reports its words, and no `on_done()` well after
+the sentence should have ended from any other.
+
+`python tools/engine_probe.py` measures the engines on your computer without
+playing anything: word events, real speed, and how well the two agree.
+
 ### Attributes star does not read yet
 
 These are named now so that an engine can be written for them.
 
 - **`audio_clock`** (default `False`): star plays your engine's audio itself and
   times the words by counting samples. star does not read it yet in this version.
-- **`live_rate`** (default `False`): a new reading rate takes effect inside the
-  text being spoken. star does not read it yet in this version.
-- **`can_pause`** (default `False`): your engine's `pause()` and `resume()` hold
-  the speech and go on from the same place. star does not read it yet in this
-  version, or call those two methods.
 - **`silence`** (default `False`): star can add silence to your engine's audio
-  for a pause. star does not read it yet in this version.
-
-`effective_wpm()` will return the measured words per minute, or `None` when not
-measured. star does not call it yet in this version.
+  for a pause. star does not read it yet in this version: it holds back the next
+  sentence for as long as the pause lasts, with every engine.
 
 ---
 

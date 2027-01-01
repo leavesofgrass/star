@@ -2,11 +2,18 @@
 
 Carved verbatim from the former ``star/tts/manager.py`` module.  All backend
 selection and voice-resolution logic is unchanged; only the enclosing class was
-split into cooperating mixins assembled by ``manager/__init__.py``.
+split into cooperating mixins assembled by ``manager/__init__.py``.  The speech
+service uses :attr:`~SelectionMixin.backend`, :meth:`~SelectionMixin.fit_voice`
+and :meth:`~SelectionMixin.next_backend`.
 """
+from typing import TYPE_CHECKING, Collection
+
 from ..._runtime import *  # noqa: F401,F403
 from ..base import TTSBackend
 from ..silent import SilentBackend
+
+if TYPE_CHECKING:
+    from ...settings import Settings
 
 # Spelled-out language names → ISO-639-1, for engines (e.g. macOS ``say``,
 # eSpeak) that put the language in the voice *name*/``id`` rather than a ``lang``
@@ -119,16 +126,99 @@ class SelectionMixin:
         elif chosen is None and not explicit:
             self.last_engine_error = "No speech engine found, reading silently"
 
-    def _construct_backend(self, cls: "type[TTSBackend]") -> TTSBackend:
+    @property
+    def backend(self) -> TTSBackend:
+        """The engine that speaks now."""
+        return self._backend
+
+    @property
+    def settings(self) -> "Settings":
+        """The settings the engine was chosen from."""
+        return self._settings
+
+    def next_backend(self, failed: "Collection[type]") -> Optional[TTSBackend]:
+        """Change to the next engine that works, and return it, or None.
+
+        *failed* holds the engine classes that are not to be tried.  The order
+        is the one of automatic selection.  Qt speech is left out: it must be
+        made on the window's thread, and the speech service calls this on its
+        own.  None leaves the present engine in place.
+        """
+        from ...plugins import PluginRegistry
+
+        for cls in sorted(PluginRegistry.get().backends, key=lambda c: c.priority):
+            if cls in failed or cls.name in self._AUTO_SKIP or cls.name == "qtspeech":
+                continue
+            try:
+                cand = self._construct_backend(cls)
+                if not cand.available():
+                    continue
+                if not self._has_saved_voice(cand):
+                    cand = self._construct_backend(cls, voice="")
+                cand.set_rate(int(self._settings["tts_rate"]))
+                cand.set_volume(float(self._settings["tts_volume"]))
+            except Exception:
+                continue  # an engine that cannot even be made is no help
+            self._backend = cand
+            self._fitted = (cand, str(self._settings["tts_voice"]))
+            self._resolve_default_voice()
+            self._resolve_language_voice()
+            return cand
+        return None
+
+    def fit_voice(self) -> str:
+        """Give the engine its own default voice if it lacks the saved one.
+
+        The saved voice may belong to an engine used before, and is kept in the
+        settings.  Returns a message for the user, or ``""``.  The engine is
+        asked once for each saved voice.
+        """
+        voice = str(self._settings["tts_voice"])
+        if self._fitted == (self._backend, voice):
+            return ""
+        fits = self._has_saved_voice(self._backend)
+        if not fits:
+            self._backend = self._construct_backend(type(self._backend), voice="")
+            self._backend.set_rate(int(self._settings["tts_rate"]))
+            self._backend.set_volume(float(self._settings["tts_volume"]))
+        self._fitted = (self._backend, voice)
+        return "" if fits else "Saved voice missing, using the default"
+
+    def _has_saved_voice(self, backend: TTSBackend) -> bool:
+        """Whether *backend* lists the saved voice, or cannot be asked.
+
+        A voice may be saved by its id, its name or its language tag, and an
+        eSpeak voice with a variant ("en-us+f3").
+        """
+        voice = str(self._settings["tts_voice"]).strip().lower()
+        if not voice:
+            return True
+        try:
+            voices = backend.list_voices()
+        except Exception:
+            return True
+        known = {
+            str(v.get(key, "") or "").strip().lower()
+            for v in voices
+            for key in ("id", "name", "lang")
+        }
+        return not voices or voice in known or voice.split("+")[0] in known
+
+    def _construct_backend(
+        self, cls: "type[TTSBackend]", voice: Optional[str] = None
+    ) -> TTSBackend:
         """Instantiate *cls* with the per-engine constructor arguments derived
         from settings.  Engines that share a ``name`` (eSpeak's and DECtalk's two
         implementations each) take identical arguments, so keying on ``name`` is
         safe.  Unknown / third-party backends are tried with the common
         ``(rate, volume, voice)`` signature, then with no arguments.
+
+        *voice* replaces the saved voice; ``""`` gives the engine's default.
         """
         rate = int(self._settings["tts_rate"])
         vol = float(self._settings["tts_volume"])
-        voice = str(self._settings["tts_voice"])
+        if voice is None:
+            voice = str(self._settings["tts_voice"])
         name = cls.name
         if name == "espeak":
             return cls(rate=rate, voice=voice or "en-us")
