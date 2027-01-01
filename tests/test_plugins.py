@@ -193,3 +193,45 @@ def test_engine_with_no_capability_attributes_is_timer_paced(monkeypatch):
     assert timers == [0]  # the timer moves the highlight
     assert manager._expect_callbacks is False
     assert manager._paced_playback is False
+
+
+def test_plugin_guide_example_gets_word_events(monkeypatch):
+    """The guide names every capability attribute with its real default, and
+    its word-events example does what the guide says when star runs it."""
+    import re
+    import threading
+
+    from star.documents.model import _build_word_map
+    from star.settings import Settings
+    from star.tts import TTSManager
+
+    guide = (
+        Path(__file__).parent.parent / "docs" / "plugins-developing.md"
+    ).read_text(encoding="utf-8")
+    flags = [k for k, v in vars(TTSBackend).items() if isinstance(v, bool)]
+    assert sorted(flags) == ["emits_word_events", "word_events_paced"]
+    for flag in flags:
+        assert f"**`{flag}`** (default `{getattr(TTSBackend, flag)}`)" in guide
+
+    class InlineThread:
+        def __init__(self, target, daemon):
+            self.start = target
+
+    section = guide.split("## TTS backends")[1].split("## Exporters")[0]
+    scope = {}
+    for block in re.findall(r"```python\n(.*?)```", section, re.S):
+        exec(block, scope)  # the guide's own code, from this checkout
+    engine = scope["MyTimedBackend"]
+    engine.play_words = lambda self, text: [(0, 3), (4, 3)]
+
+    settings = Settings()
+    settings._data["tts_backend"] = "mytimed"
+    with override_plugins(backends=[engine]):
+        manager = TTSManager(settings)
+    assert manager.backend_name == "mytimed"
+    manager.set_word_map(_build_word_map("One two three.", ["One two three."]))
+    monkeypatch.setattr(manager, "_start_timer_highlight", lambda idx: None)
+    monkeypatch.setattr(threading, "Thread", InlineThread)
+    manager.speak("One two three.")
+    assert manager._last_cb_word_idx == 1  # the second word was reported
+    assert manager._paced_playback is True

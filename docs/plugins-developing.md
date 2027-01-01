@@ -148,8 +148,8 @@ class MyBackend(TTSBackend):
         return True       # is the engine usable right now?
 
     def speak(self, text, on_word=None, on_done=None):
-        # synthesize + play `text`.  Call on_word(start, length) as each word is
-        # spoken to drive the reading highlight; call on_done() when finished.
+        # synthesize + play `text`; call on_done() when finished.  on_word is
+        # None unless the class declares word events (see "Word events" below).
         ...
         if on_done:
             on_done()
@@ -167,6 +167,48 @@ require constructing it. star selects a backend by trying registered classes in
 `priority` order and picking the first whose `available()` returns `True`.
 Auto-selected built-ins use 15–90 (piper is opt-in, sits at 100 and is never
 auto-selected); third-party backends should also use **≥ 100**.
+
+### Word events
+
+Two class attributes tell star whether your engine reports the words it speaks.
+Both are `False` by default. An engine that sets neither works as it is: star
+moves the highlight on a timer, at the reading rate.
+
+- **`emits_word_events`** (default `False`): set it to `True` when `speak()`
+  calls `on_word(offset, length)` for each spoken word. `offset` and `length`
+  count characters in the `text` that was passed in. star passes `on_word` only
+  to an engine that sets this.
+- **`word_events_paced`** (default `False`): set it to `True` as well when each
+  call comes as the word is heard, not early or in bursts. star then keeps the
+  highlight within one word of the last event, instead of four. It has no effect
+  without `emits_word_events`.
+
+The timer runs in every case and starts when `speak()` returns, so play the
+audio on a thread of your own:
+
+```python
+import threading
+
+
+class MyTimedBackend(MyBackend):
+    name = "mytimed"
+    emits_word_events = True   # speak() calls on_word for each word
+    word_events_paced = True   # and calls it as the word is heard
+
+    def play_words(self, text):
+        """Play `text`; yield (offset, length) as each word starts."""
+        ...                    # your engine goes here
+
+    def speak(self, text, on_word=None, on_done=None):
+        def run():
+            for offset, length in self.play_words(text):
+                if on_word:
+                    on_word(offset, length)
+            if on_done:
+                on_done()
+
+        threading.Thread(target=run, daemon=True).start()
+```
 
 ---
 
