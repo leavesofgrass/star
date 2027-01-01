@@ -4,7 +4,6 @@ Methods of StarApp, split out of the former monolithic star/tui.py.
 Mixed into StarApp in app.py; calls other groups via ``self``.
 """
 from .._runtime import *  # noqa: F401,F403
-from ..tts import Pyttsx3Backend, _SCReader
 from ..ttstext import _preprocess_tts_text
 
 
@@ -20,20 +19,9 @@ class SpeechCursorMixin:
         mode where every navigation keystroke moves the cursor and reads
         just that single line.
         """
+        wp = self._highlight_wp()
+        self._sc_line = wp.disp_line if wp is not None else self.scroll
         self._tts_stop()
-        if self._highlight_line >= 0:
-            self._sc_line = self._highlight_line
-        else:
-            self._sc_line = self.scroll
-        # Build the persistent engine now so the first line has no startup lag.
-        if _PYTTSX3 and isinstance(self.tts._backend, Pyttsx3Backend):
-            self._sc_reader = _SCReader(
-                rate=int(self.settings["tts_rate"]),
-                volume=float(self.settings["tts_volume"]),
-            )
-            self._sc_reader.start()
-        else:
-            self._sc_reader = None
         self.mode = "sc"
         self.notify(
             "Speech Cursor ON  ↑↓:line  ,/.:sent  [/]:para  {/}:head  t/T:table"
@@ -49,12 +37,7 @@ class SpeechCursorMixin:
         wherever they browsed to.  Every other exit leaves the engine silent.
         """
         self.mode = "normal"
-        # Stop the persistent SC reader first — this reaches the live SAPI5
-        # engine directly without the 200–500 ms Engine() construction race.
-        if self._sc_reader is not None:
-            self._sc_reader.close()
-            self._sc_reader = None
-        self._tts_stop()  # also silence the main TTS backend
+        self._tts_stop()
         # Hand the position to the normal-mode caret so Enter/Space continue
         # from where the user browsed to — leaving the caret where it was
         # before SC mode made the two cursors silently disagree.
@@ -64,7 +47,6 @@ class SpeechCursorMixin:
             self._caret_goal_col = -1
         if start_reading:
             self.scroll = self._sc_line
-            self._tts_paused_at_word = -1
             self._tts_play_from_word(dest_word)
             self.notify(f"Reading from line {self._sc_line + 1}")
 
@@ -75,31 +57,11 @@ class SpeechCursorMixin:
         the engine reads that line and stops, then waits for the next
         navigation keystroke.  Blank lines are announced as \"blank\" so
         the user knows they have crossed a paragraph boundary.
-
-        Plain text is always used regardless of the global *use_ssml* setting
-        — SSML is unnecessary for a single short line and plain text keeps
-        word-boundary callbacks active for accurate highlighting.
         """
         if not self.rendered or not (0 <= line_idx < len(self.rendered)):
             return
-        self.tts.stop()  # stop the main TTS backend / timer
         text = "".join(t for t, _ in self.rendered[line_idx]).strip()
-        if not text:
-            # Announce blank lines so the user knows they've crossed a
-            # paragraph boundary.
-            if self._sc_reader is not None:
-                self._sc_reader.speak("blank")
-            else:
-                self.tts._backend.speak("blank")
-            return
-        text = _preprocess_tts_text(text, self.settings)
-        if self._sc_reader is not None:
-            # Use the persistent reader: engine already warm, stop() is
-            # always effective (no Engine() construction race on exit).
-            self._sc_reader.speak(text)
-        else:
-            # Fallback for non-pyttsx3 backends (eSpeak, DECtalk).
-            self.tts._backend.speak(text)
+        self._say(_preprocess_tts_text(text, self.settings) if text else "blank")
 
     def _sc_move(self, dest_line: int, label: str = "") -> None:
         """Move the SC cursor to *dest_line*, scroll it into view, and read

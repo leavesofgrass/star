@@ -305,9 +305,10 @@ def _make_tui_app():
     tests/test_tui_mixins.py pattern): only what the flow touches."""
     import queue
 
+    from star.tts.frontend import SpeechFrontend
     from star.tui.mixin_voice import VoiceMixin
 
-    class _App(VoiceMixin):
+    class _App(SpeechFrontend, VoiceMixin):
         def __init__(self):
             self.tts = _FakeTTS()
             self.settings = _Settings()

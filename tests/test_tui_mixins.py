@@ -23,6 +23,7 @@ module normally runs everywhere; it is skipped only if curses is truly absent
 import importlib.util
 
 import pytest
+from fake_speech import FakeSpeech
 
 from star.documents import Document, _build_word_map
 from star.render import render_markdown
@@ -30,6 +31,7 @@ from star.search import SearchEngine
 from star.tui.mixin_caret import CaretMixin
 from star.tui.mixin_document import DocumentMixin
 from star.tui.mixin_navigation import NavigationMixin
+from star.tui.mixin_playback import PlaybackMixin
 
 # The mixin modules import cleanly without a terminal (curses is pulled in via
 # the runtime hub but no live screen is needed to import the classes), so the
@@ -55,19 +57,7 @@ class _FakeScreen:
 
 
 class _FakeTTS:
-    """Records play/stop calls without touching a real engine."""
-
-    def __init__(self, speaking=False, cb=-1, cur=-1):
-        self.speaking = speaking
-        self.last_cb_word_idx = cb
-        self.current_word_idx = cur
-        self.stopped = 0
-        self.played_from = []
-        self.plain_played = 0
-
-    def stop(self):
-        self.stopped += 1
-        self.speaking = False
+    """The one thing these mixins tell the manager."""
 
     def set_word_map(self, wm):
         self.word_map = wm
@@ -83,7 +73,7 @@ class _Settings(dict):
         self[key] = value
 
 
-class _FakeApp(DocumentMixin, NavigationMixin):
+class _FakeApp(PlaybackMixin, DocumentMixin, NavigationMixin):
     """A StarApp stand-in composed from the real navigation/document mixins."""
 
     def __init__(self, rendered=None, doc=None, scroll=0, speaking=False):
@@ -91,13 +81,12 @@ class _FakeApp(DocumentMixin, NavigationMixin):
         self.rendered = rendered or []
         self.doc = doc
         self.scroll = scroll
-        self.tts = _FakeTTS(speaking=speaking)
+        self.tts = _FakeTTS()
+        self.speech = FakeSpeech()
+        self._reading = speaking
         self.settings = _Settings()
         self._sentence_starts = [0]
-        self._tts_paused_at_word = -1
-        self._highlight_line = -1
-        self._highlight_col_start = -1
-        self._highlight_col_end = -1
+        self._highlight_word = -1
         # Caret-browsing state (read by _current_word_for_nav / CaretMixin).
         self._caret_word = -1
         self._caret_goal_col = -1
@@ -117,9 +106,6 @@ class _FakeApp(DocumentMixin, NavigationMixin):
 
     def _tts_play_from_word(self, idx):
         self.play_from_calls.append(idx)
-
-    def _tts_stop(self):
-        self.tts.stop()
 
     def _history_push(self):
         self.history.append(self.scroll)
@@ -235,18 +221,18 @@ def test_goto_top_and_bottom():
 
 def test_navigate_to_restarts_speech_only_when_it_was_playing():
     _, rendered = _doc_from_md()
-    # Was speaking → navigate stops then replays.
-    app = _FakeApp(rendered=rendered, speaking=True)
+    # Was speaking → navigate reads on from the first word of that line.
+    doc, rendered = _doc_from_md()
+    app = _FakeApp(rendered=rendered, doc=doc, speaking=True)
     app._navigate_to(3)
     assert app.scroll == 3
-    assert app.tts.stopped == 1
-    assert app.play_calls == [True]
+    assert app.play_from_calls == [app._line_to_word(3)]
 
     # Was idle → navigate just scrolls, no replay.
     app2 = _FakeApp(rendered=rendered, speaking=False)
     app2._navigate_to(4)
     assert app2.scroll == 4
-    assert app2.play_calls == []
+    assert app2.play_from_calls == []
 
 
 def test_skip_next_heading_notifies_and_scrolls():
@@ -297,23 +283,25 @@ def test_build_sentence_map_empty_doc_is_safe():
 def test_current_word_for_nav_priority_order():
     doc, rendered = _doc_from_md()
 
-    # 1. Speaking with a callback-confirmed word wins.
+    # 1. The word being heard wins.
     app = _FakeApp(rendered=rendered, doc=doc, speaking=True)
-    app.tts.last_cb_word_idx = 7
-    app.tts.current_word_idx = 9
+    app._spoken_word = 7
+    app._caret_word = 2
     assert app._current_word_for_nav() == 7
 
-    # 2. Speaking, no callback yet → the timer estimate.
-    app.tts.last_cb_word_idx = -1
-    assert app._current_word_for_nav() == 9
+    # 2. Paused → the word it stopped on, until the caret moves.
+    app._reading, app._paused = False, True
+    app._mark_cursor()
+    assert app._current_word_for_nav() == 7
+    app._caret_word = 4
+    assert app._current_word_for_nav() == 4
 
-    # 3. Idle but paused → the saved pause word.
-    app.tts.speaking = False
-    app._tts_paused_at_word = 4
+    # 3. Idle → the caret.
+    app._paused = False
     assert app._current_word_for_nav() == 4
 
     # 4. Idle, never paused → first word at/after the scroll line.
-    app._tts_paused_at_word = -1
+    app._caret_word = -1
     app.scroll = doc.word_map[0].disp_line
     assert app._current_word_for_nav() == 0
 
@@ -606,27 +594,21 @@ def test_caret_line_movement_walks_display_lines():
     assert doc.word_map[app._caret_word].disp_line < l1  # and back up
 
 
-def test_caret_play_stops_then_reads_from_caret():
+def test_caret_play_reads_from_caret():
     app, doc = _caret_app()
     app._caret_sync()
     app._caret_word = 3
     app._caret_play()
-    assert app.tts.stopped >= 1  # prior speech stopped first
     assert app.play_from_calls == [3]  # reads from the caret word
     assert any("caret" in m.lower() for m, _ in app.messages)
 
 
-def test_current_word_for_nav_caret_priority():
-    """speaking > paused > caret > viewport fallback."""
+def test_current_word_for_nav_without_speech():
+    """The caret, and the viewport until it is placed."""
     app, doc = _caret_app()
-    assert app._current_word_for_nav() == 0  # viewport fallback (caret unplaced)
+    assert app._current_word_for_nav() == 0
     app._caret_word = 5
-    assert app._current_word_for_nav() == 5  # caret wins while idle
-    app._tts_paused_at_word = 2
-    assert app._current_word_for_nav() == 2  # explicit pause beats caret
-    app.tts.speaking = True
-    app.tts.last_cb_word_idx = 7
-    assert app._current_word_for_nav() == 7  # live speech beats everything
+    assert app._current_word_for_nav() == 5
 
 
 def test_caret_movers_fall_back_without_word_map():

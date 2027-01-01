@@ -63,12 +63,8 @@ class TuiTranscriptionMixin:
             return
         # Pause the reading voice BEFORE the mic opens (on a laptop the mic
         # sits next to the speakers — Whisper would transcribe star's own
-        # voice into the note).  Word saved so the toggle resumes in place.
-        if self.tts.speaking:
-            saved = self.tts.current_word_idx
-            self._tts_stop()
-            if saved >= 0:
-                self._tts_paused_at_word = saved
+        # voice into the note).  The toggle resumes it in place.
+        self._hush()
         try:
             recorder = StreamRecorder()
             recorder.start()

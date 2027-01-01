@@ -397,9 +397,6 @@ class ExportMixin:
             )
             return
         self.settings.set("highlight_granularity", gran)
-        # Clear any stale sentence span so the change takes effect immediately.
-        if gran == "word":
-            self._highlight_sent = None
         self.notify(f"Highlight granularity: {gran}")
 
     # ── Video export (TUI) ────────────────────────────────────────────────

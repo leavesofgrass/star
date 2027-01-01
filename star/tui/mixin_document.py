@@ -52,7 +52,7 @@ class DocumentMixin:
         # that restores the saved reading position (see _render_doc).
         self._render_doc(restore=True)
         self.scroll = 0
-        self._tts_stop()  # also clears any saved pause position for old doc
+        self._tts_stop()  # a paused reading of the old document too
         # Reset the caret: a word index from the OLD document's word map would
         # otherwise point at an arbitrary word in the new one, so Enter/define/
         # annotate (and the screen-reader cursor) would act at a random spot.
@@ -120,6 +120,7 @@ class DocumentMixin:
 
         # Build word map and sentence map asynchronously (non-blocking)
         def _build() -> None:
+            self._find_speech_blocks(self.doc)
             flat = ["".join(t for t, _ in line) for line in self.rendered]
             self.doc.word_map = _build_word_map(self.doc.plain_text, flat)
             self.tts.set_word_map(self.doc.word_map)
@@ -198,26 +199,18 @@ class DocumentMixin:
         """Return the best estimate of the current reading word index.
 
         Priority order:
-        1. Live TTS highlight (engine is actively speaking).
-        2. Saved pause position (_tts_paused_at_word) set when the user
-           pressed Space to pause — this is the word we stopped on, so
+        1. The word being heard, while a reading goes on.
+        2. The word a paused reading stopped on, until the caret moves, so
            replay/sentence-jump commands operate at the right place even
            while speech is not running.
-        3. First word at or below the current scroll position (viewport
+        3. The caret, once it is placed.
+        4. First word at or below the current scroll position (viewport
            fallback when no speech has started or the document was just
            opened).
         """
-        if self.tts.speaking:
-            # Prefer the last callback-confirmed position (actual audio
-            # position) over the timer estimate (which may be ahead).
-            cb = self.tts.last_cb_word_idx
-            if cb >= 0:
-                return cb
-            idx = self.tts.current_word_idx
-            if idx >= 0:
-                return idx
-        if self._tts_paused_at_word >= 0:
-            return self._tts_paused_at_word
+        held = self._paused and self._moved_cursor_word() < 0
+        if (self._reading or held) and self._spoken_word >= 0:
+            return self._spoken_word
         # Caret browsing: a placed caret IS the reading position, so replay /
         # sentence-jump / annotate / define-word all operate at the caret.
         if (
