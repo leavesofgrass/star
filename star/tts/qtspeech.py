@@ -60,6 +60,19 @@ def _load_qapp():
             return None
 
 
+def _code_points(text: str, units: int) -> int:
+    """Return how many characters of *text* its first *units* UTF-16 units are.
+
+    Qt counts a character above U+FFFF, such as an emoji, as two.  Half of one
+    counts as the whole character.
+    """
+    at = 0
+    while units > 0 and at < len(text):
+        units -= 2 if ord(text[at]) > 0xFFFF else 1
+        at += 1
+    return at
+
+
 # Rate mapping: star exposes speech rate as words-per-minute; QTextToSpeech
 # expresses it as a float in [-1, 1] where 0 is the engine's normal speed.
 # We centre the star default (~200 wpm) on 0.0 and clamp the usable range to
@@ -123,6 +136,8 @@ class QtSpeechBackend(TTSBackend):
         self._engine: Any = None  # QTextToSpeech, built lazily
         self._on_done: Optional[Callable[[], None]] = None
         self._on_word: Optional[Callable[[int, int], None]] = None
+        #: The text being spoken, which the word offsets point into.
+        self._text = ""
         # True only while an utterance is in flight, so the stateChanged
         # handler can tell a real end-of-speech (Speaking → Ready) apart from
         # the idle Ready the engine reports before anything is spoken.
@@ -201,9 +216,10 @@ class QtSpeechBackend(TTSBackend):
         same ``(location, length)`` convention every other backend uses (see
         ``Pyttsx3Backend`` and ``ESpeakBackend``) — where *char_offset* is
         relative to the text passed to :meth:`speak`.  ``sayingWord`` gives us
-        exactly that pair as its last two arguments, so no arithmetic on the
-        offsets is needed.  The signal's arity has varied across Qt versions,
-        so the two trailing ints are read positionally and defensively.
+        that pair as its last two arguments, counted in UTF-16 units; star
+        counts in characters, so both are converted here.  The signal's arity
+        has varied across Qt versions, so the two trailing ints are read
+        positionally and defensively.
         """
         cb = self._on_word
         if cb is None or len(args) < 2:
@@ -213,8 +229,10 @@ class QtSpeechBackend(TTSBackend):
             length = int(args[-1])
         except (TypeError, ValueError):
             return
+        first = _code_points(self._text, start)
+        length = _code_points(self._text[first:], length)
         try:
-            cb(start, length)
+            cb(first, length)
         except Exception:
             pass
 
@@ -260,6 +278,7 @@ class QtSpeechBackend(TTSBackend):
             if on_done:
                 on_done()
             return
+        self._text = text
         self._on_word = on_word
         self._on_done = on_done
         self._active = True
