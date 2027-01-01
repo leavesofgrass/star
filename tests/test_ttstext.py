@@ -148,10 +148,10 @@ def test_normalize_numbers_us_date():
     [
         ("at 12:00", "at noon"),
         ("at 00:00", "at midnight"),
-        ("at 15:30", "at three thirty PM"),
+        ("at 15:30", "at fifteen thirty"),
         ("at 3:45 PM", "at three forty-five PM"),
         ("at 9:15 AM", "at nine fifteen AM"),  # explicit AM branch
-        ("at 00:30", "at zero thirty AM"),  # midnight hour with minutes
+        ("at 00:30", "at zero thirty"),  # midnight hour with minutes
     ],
 )
 def test_normalize_numbers_times(text, expected):
@@ -204,10 +204,8 @@ def test_normalize_numbers_plain_year_vs_big_int():
     assert _normalize_numbers("value 50000 ok") == "value fifty thousand ok"
 
 
-def test_normalize_numbers_version_string_left_mostly_intact():
-    # The decimal rule avoids version-like dotted runs on the left side, but the
-    # trailing ".3" still matches; this pins the current behaviour.
-    assert _normalize_numbers("v1.2.3") == "v1.two point three"
+def test_normalize_numbers_reads_every_part_of_a_version():
+    assert _normalize_numbers("v1.2.3") == "v 1 dot 2 dot 3"
 
 
 # ── _strip_markdown_for_tts ───────────────────────────────────────────────────

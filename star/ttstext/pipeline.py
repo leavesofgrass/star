@@ -1,38 +1,70 @@
-"""Speak-time TTS text preprocessing pipeline (the orchestrator)."""
+"""Speak-time TTS text preprocessing pipeline (the orchestrator).
+
+There is one set of rules.  :func:`speech_steps` gives them in order, each with
+its map back to the text it was given.  ``star.ttstext.narration.plan`` uses the
+maps; :func:`_preprocess_tts_text` is for callers that want only the text.
+"""
 from .._runtime import *  # noqa: F401,F403
 
-from .abbreviations import _apply_pronunciations, _expand_abbreviations
-from .numbers import _normalize_numbers
-from .mathspeech import _normalize_math_inline
+from .abbreviations import _map_abbreviations, _map_pronunciations
+from .mathspeech import _map_math
+from .numbers import _map_numbers
+from .sentences import sentences
+from .spans import Mapped, Rule, chain
+
+#: A step takes one sentence, and returns None when it changes nothing.
+Step = Callable[[str], Optional[Mapped]]
+
+# "[^1]" points at a footnote, and "[^1]:" starts one.
+_FOOTNOTE_RULE = Rule(
+    re.compile(r"\[\^([^\]\[\s]+)\]"), lambda m: (f" footnote {m.group(1)} ",), True
+)
+
+
+def speech_steps(settings: "Settings") -> List[Step]:
+    """Return the steps that turn one sentence into what is spoken, in order.
+
+    Each step has its own setting, so a user can turn one off alone:
+
+      1. Pronunciation lexicon    (use_pronunciations)
+      2. Footnote markers         (always)
+      3. Math                     (normalize_math)
+      4. Abbreviation expansion   (expand_abbreviations)
+      5. Number normalization     (normalize_numbers)
+
+    The user's own terms come first, so no other step can change them.  Math
+    comes before numbers, which would read the "$2" of "$2x$" as money.
+    """
+    steps: List[Step] = []
+    lexicon = settings.get("pronunciations") or {}
+    if settings.get("use_pronunciations", True) and lexicon:
+        steps.append(lambda text: _map_pronunciations(text, lexicon))
+    steps.append(_FOOTNOTE_RULE.apply)
+    if settings.get("normalize_math", True):
+        steps.append(_map_math)
+    if settings.get("expand_abbreviations", True):
+        custom = settings.get("abbrev_expansions") or {}
+        steps.append(lambda text: _map_abbreviations(text, custom))
+    if settings.get("normalize_numbers", True):
+        steps.append(_map_numbers)
+    return steps
 
 
 def _preprocess_tts_text(text: str, settings: "Settings") -> str:
-    """Apply all speak-time text normalizations before SSML wrapping.
+    """Return *text* as it is spoken, before SSML wrapping.
 
-    Called in _tts_play_from_word() and _tts_speak_current_line() on the
-    plain-text slice.  Each step is gated by its own settings flag so users
-    can disable individual normalizations independently.
-
-    Steps:
-      1. Pronunciation lexicon    (use_pronunciations)
-      2. Abbreviation expansion   (expand_abbreviations)
-      3. Number normalization     (normalize_numbers)
+    The rules work on one sentence at a time, as they do in a reading, so none
+    of them can reach across a sentence end.  The whitespace around a sentence
+    is kept.
     """
-    # User pronunciation overrides run first so domain terms are fixed before
-    # any other normalization can split or reshape them.
-    if settings.get("use_pronunciations", True):
-        lexicon = settings.get("pronunciations") or {}
-        if lexicon:
-            text = _apply_pronunciations(text, lexicon)
-
-    if settings.get("expand_abbreviations", True):
-        custom = settings.get("abbrev_expansions") or {}
-        text = _expand_abbreviations(text, custom if custom else None)
-
-    if settings.get("normalize_numbers", True):
-        text = _normalize_numbers(text)
-
-    if settings.get("normalize_math", True):
-        text = _normalize_math_inline(text)
-
-    return text
+    steps = speech_steps(settings)
+    parts: List[str] = []
+    done = 0
+    for start, end in sentences(text):
+        sentence = text[start:end].strip()
+        changed = chain(sentence, steps)
+        if changed is not None:
+            at = text.index(sentence, start)
+            parts += text[done:at], changed.text
+            done = at + len(sentence)
+    return "".join((*parts, text[done:]))

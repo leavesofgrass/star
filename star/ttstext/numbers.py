@@ -1,6 +1,8 @@
 """Number, date, time, currency, and ordinal normalization for TTS."""
 from .._runtime import *  # noqa: F401,F403
 
+from .spans import MapBuilder, Mapped, Rule, apply_rules, chain
+
 
 # -- Number normalization helpers --------------------------------------------
 
@@ -168,123 +170,356 @@ def _decimal_digits_to_words(digits: str) -> str:
     return " ".join(_ONES[int(d)] if d != "0" else "zero" for d in digits)
 
 
+def _plural(words: str) -> str:
+    """Return the plural of a spoken number: "twenty twenty", "twenty twenties"."""
+    if words.endswith("y"):
+        return words[:-1] + "ies"
+    return words + ("es" if words.endswith(("x", "s")) else "s")
+
+
+# -- Reading the numbers a rule matched --------------------------------------
+
+#: The most digits star reads as one amount.  A longer run is a code, not an
+#: amount, and is left for the engine.
+_MAX_DIGITS = 15
+
+
+def _number(digits: Optional[str]) -> Optional[int]:
+    """Return *digits*, which may hold commas, as a number, or None."""
+    digits = (digits or "").replace(",", "")
+    if not digits or len(digits) > _MAX_DIGITS:
+        return None
+    return int(digits)
+
+
+def _before(m: re.Match) -> str:
+    """Return the character before the match, or an empty string."""
+    return m.string[m.start() - 1:m.start()] if m.start() else ""
+
+
+def _after(m: re.Match) -> str:
+    """Return the character after the match, or an empty string."""
+    return m.string[m.end():m.end() + 1]
+
+
+_DOT_DIGIT_RE = re.compile(r"\.\d")
+
+
+def _sentence_ends_at(text: str, end: int) -> bool:
+    """Return whether *text* ends, or a sentence starts, after index *end*."""
+    if end >= len(text) or text[end] in "\r\n":
+        return True
+    if not text[end].isspace():
+        return False
+    rest = text[end:end + 64].lstrip()
+    return not rest or rest[0].isupper()
+
+
+# -- Dates and times ---------------------------------------------------------
+
+
+def _date_words(year: str, month: str, day: str) -> Tuple[str]:
+    name = _MONTHS_NUM[month.zfill(2)]
+    return (f"{name} {_ordinal_to_words(int(day))}, {_year_to_words(int(year))}",)
+
+
+#: Books of the Bible and their short forms, for "John 3:16".
+_BOOKS = frozenset(
+    """
+    Genesis Gen Exodus Exod Ex Leviticus Lev Numbers Num Deuteronomy Deut
+    Joshua Josh Judges Judg Ruth Samuel Sam Kings Kgs Chronicles Chr Ezra
+    Nehemiah Neh Esther Esth Job Psalm Psalms Ps Proverbs Prov Ecclesiastes
+    Eccl Song Songs Isaiah Isa Jeremiah Jer Lamentations Lam Ezekiel Ezek
+    Daniel Dan Hosea Hos Joel Amos Obadiah Obad Jonah Micah Mic Nahum Nah
+    Habakkuk Hab Zephaniah Zeph Haggai Hag Zechariah Zech Malachi Mal Matthew
+    Matt Mt Mark Mk Luke Lk John Jn Acts Romans Rom Corinthians Cor Galatians
+    Gal Ephesians Eph Philippians Phil Colossians Col Thessalonians Thess
+    Timothy Tim Titus Philemon Phlm Hebrews Heb James Jas Peter Pet Jude
+    Revelation Rev
+    """.split()
+)
+_LAST_WORD_RE = re.compile(r"([^\W\d_]+)\.? \Z")
+
+
+def _minutes(minute: int) -> str:
+    """Return " oh five" for 5, " thirty" for 30 and nothing for 0."""
+    if not minute:
+        return ""
+    return (" oh " if minute < 10 else " ") + _int_to_words(minute)
+
+
+def _time(m: re.Match) -> Tuple[str]:
+    hour, minute = int(m.group(1)), int(m.group(2))
+    second = int(m.group(3) or 0)
+    half = (m.group(4) or m.group(5) or "").upper()
+    if not half and m.group(3) is None:
+        before = _LAST_WORD_RE.search(m.string, max(0, m.start() - 20), m.start())
+        if before and before.group(1) in _BOOKS:
+            return (f"{_int_to_words(hour)} {_int_to_words(minute)}",)
+    tail = ""
+    if second:
+        tail = f" and {_int_to_words(second)} second{'s' if second != 1 else ''}"
+    elif not minute and not half and hour in (0, 12):
+        return ("noon" if hour else "midnight",)
+    zero = len(m.group(1)) == 2 and hour < 10
+    if not half and (zero or hour > 12):
+        # A 24-hour time is read as it is written, with no AM or PM added.
+        words = ("oh " if zero and hour and not minute else "") + _int_to_words(hour)
+        return (words + (_minutes(minute) or " hundred") + tail,)
+    if half == "P" or (not half and hour >= 12):
+        half = "PM"
+    else:
+        half = "AM"
+    words = f"{_int_to_words(hour % 12 or 12)}{_minutes(minute)} {half}{tail}"
+    if m.group(5) and _sentence_ends_at(m.string, m.end()):
+        words += "."  # the period of "a.m." also ended the sentence
+    return (words,)
+
+
+# -- Amounts -----------------------------------------------------------------
+
+_CURRENCY = {
+    "$": ("dollar", "dollars", "cent", "cents"),
+    "\u00a3": ("pound", "pounds", "penny", "pence"),
+    "\u20ac": ("euro", "euros", "cent", "cents"),
+}
+
+
+def _point(whole: int, decimals: str) -> str:
+    return f"{_int_to_words(whole)} point {_decimal_digits_to_words(decimals)}"
+
+
+def _currency(m: re.Match) -> Optional[Tuple[str]]:
+    major, majors, minor, minors = _CURRENCY[m.group(1)]
+    whole = _number(m.group(2))
+    decimals = m.group(3) or ""
+    if whole is None:
+        return None
+    if len(decimals) > 2:
+        return (f"{_point(whole, decimals)} {majors}",)
+    small = int(decimals.ljust(2, "0"))
+    parts = []
+    if whole or not small:
+        parts.append(f"{_int_to_words(whole)} {major if whole == 1 else majors}")
+    if small:
+        parts.append(f"{_int_to_words(small)} {minor if small == 1 else minors}")
+    return (" and ".join(parts),)
+
+
+def _percent(m: re.Match) -> Optional[Tuple[str]]:
+    whole, mark, decimals = _number(m.group(1)), m.group(2), m.group(3)
+    if whole is None:
+        return None
+    if mark == "," and ("," in m.group(1) or len(decimals) == 3):
+        return None  # neither a decimal comma nor a thousands separator
+    amount = _point(whole, decimals) if decimals else _int_to_words(whole)
+    return (f"{amount} percent",)
+
+
+def _ordinal(m: re.Match) -> Optional[Tuple[str]]:
+    n = _number(m.group(1))
+    return None if n is None else (_ordinal_to_words(n),)
+
+
+def _comma_number(m: re.Match) -> Optional[Tuple[str]]:
+    whole, decimals = _number(m.group(1)), m.group(2)
+    if whole is None:
+        return None
+    return (_point(whole, decimals) if decimals else _int_to_words(whole),)
+
+
+def _dotted(m: re.Match) -> Optional[Tuple[str]]:
+    """Read a version or an address part by part: "1 dot 2 dot 3"."""
+    before = _before(m)
+    if before.isdigit() or before == "." or _DOT_DIGIT_RE.match(m.string, m.end()):
+        return None
+    words = " dot ".join(m.group().split("."))
+    return ((" " if before.isalpha() else "") + words,)
+
+
+def _decimal(m: re.Match) -> Optional[Tuple[str]]:
+    before, after = _before(m), _after(m)
+    if before.isdigit() or before in ("/", "-", ".") or after in ("/", "-"):
+        return None
+    if _DOT_DIGIT_RE.match(m.string, m.end()):
+        return None
+    whole = _number(m.group(1))
+    return None if whole is None else (_point(whole, m.group(2)),)
+
+
+def _leading_dot(m: re.Match) -> Optional[Tuple[str]]:
+    before = _before(m)
+    if before and not before.isspace() and before != "(":
+        return None
+    return (f"point {_decimal_digits_to_words(m.group(1))}",)
+
+
+def _decade(m: re.Match) -> Optional[Tuple[str]]:
+    year = int(m.group(1))
+    return (_plural(_year_to_words(year)),) if 1000 <= year <= 2099 else None
+
+
+def _plain_integer(m: re.Match) -> Optional[Tuple[str]]:
+    digits = m.group(1)
+    n = _number(digits)
+    if n is None or digits[0] == "0":
+        return None  # a code such as 00123, not an amount
+    if _before(m) == "." or _DOT_DIGIT_RE.match(m.string, m.end()):
+        return None
+    return (_year_to_words(n) if 1000 <= n <= 2099 else _int_to_words(n),)
+
+
+_COMMAS = r"[0-9]{1,3}(?:,[0-9]{3})+"
+
+# The most specific form first, so a date is not read as a number.
+_NUMBER_RULES = (
+    Rule(  # ISO date, YYYY-MM-DD
+        re.compile(r"\b([0-9]{4})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])\b"),
+        lambda m: _date_words(m.group(1), m.group(2), m.group(3)),
+    ),
+    Rule(  # US date, MM/DD/YYYY
+        re.compile(r"\b(0?[1-9]|1[0-2])/(0?[1-9]|[12][0-9]|3[01])/([0-9]{4})\b"),
+        lambda m: _date_words(m.group(3), m.group(1), m.group(2)),
+    ),
+    Rule(  # time, with the space before AM or PM only when one follows
+        re.compile(
+            r"(?<![:.])\b([01]?[0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9]))?(?!:?[0-9])"
+            r"(?:[ \t\u00a0]*(?:([AaPp])[Mm]\b|([AaPp])\.[Mm]\.)|\b)"
+        ),
+        _time,
+    ),
+    Rule(
+        re.compile(rf"([$\u00a3\u20ac])({_COMMAS}|[0-9]+)(?:\.([0-9]+))?"), _currency
+    ),
+    Rule(re.compile(rf"\b({_COMMAS}|[0-9]+)(?:([.,])([0-9]+))?%"), _percent),
+    Rule(re.compile(r"\b([0-9]+)(?:st|nd|rd|th)\b", re.IGNORECASE), _ordinal),
+    Rule(re.compile(rf"\b({_COMMAS})(?:\.([0-9]+))?\b"), _comma_number),
+    Rule(re.compile(r"[0-9]+(?:\.[0-9]+){2,}"), _dotted),
+    Rule(re.compile(r"\b([0-9]+)\.([0-9]+)\b"), _decimal),
+    Rule(re.compile(r"\.([0-9]+)\b"), _leading_dot),
+    Rule(re.compile(r"\b([0-9]{4})s\b"), _decade),
+    Rule(re.compile(r"\b([0-9]{4,})\b"), _plain_integer),
+)
+
+
+# -- Identifiers, read digit by digit ----------------------------------------
+
+_GAP = r"[ \t\u00a0]*"
+_PHONE = r"(?:\+?1[ .-]?)?(?:\([0-9]{3}\)[ ]?|[0-9]{3}[ .-])?[0-9]{3}[ .-][0-9]{4}"
+# With no label the area code is needed, and no spaces between the parts.
+_BARE_PHONE = r"(?:\+1[ .-]?|1[.-])?(?:\([0-9]{3}\)[ ]?|[0-9]{3}[.-])[0-9]{3}[.-][0-9]{4}"
+
+# A label that says the number after it is an identifier, and the number.
+_IDENTIFIER_RE = re.compile(
+    rf"\b(?:CPT|HCPCS)(?:[ ]code)?[:\x23]?{_GAP}(?P<cpt>[0-9]{{4}}[0-9A-Za-z])\b"
+    rf"|\bPMID:?{_GAP}(?P<pmid>[0-9]{{1,9}})\b"
+    rf"|\bNCT{_GAP}(?P<nct>[0-9]{{8}})\b"
+    rf"|\bZIP(?:[ ]code)?:?{_GAP}(?P<zip>[0-9]{{5}}(?:-[0-9]{{4}})?)\b"
+    rf"|(?:\bdoi:?{_GAP}|\bdoi\.org/)(?P<doi>10\.[0-9]{{4,9}}/\S+)"
+    rf"|\bISBN(?:-1[03])?:?{_GAP}(?P<isbn>[0-9][0-9 -]{{8,15}}[0-9X])\b"
+    rf"|\b(?:phone|telephone|tel\.?|fax)(?:[ ](?:number|no\.))?:?{_GAP}"
+    rf"(?P<phone>{_PHONE})\b"
+    rf"|(?P<bare>{_BARE_PHONE})",
+    re.IGNORECASE,
+)
+
+
+def _identifier(m: re.Match) -> Optional[Tuple[int, int]]:
+    """Return the range of the identifier *m* found, or None if it is not one."""
+    kind = m.lastgroup or ""
+    start, end = m.span(kind)
+    text = m.string
+    if kind == "doi":
+        # Punctuation after a DOI is not part of it.  A bracket is, when it
+        # closes one inside the DOI.
+        while end > start:
+            found = text[start:end]
+            loose = found.endswith(")") and found.count(")") > found.count("(")
+            if not loose and found[-1] not in ".,;:!?'\"]>":
+                break
+            end -= 1
+    elif kind == "isbn":
+        digits = [ch for ch in m.group(kind).upper() if ch not in " -"]
+        if len(digits) not in (10, 13):
+            return None
+    elif kind == "bare":
+        before, after = _before(m), _after(m)
+        if before.isalnum() or before in ("-", ".", "/", "+") or after.isalnum():
+            return None
+        if after in ("-", ".", "/") and text[end + 1:end + 2].isdigit():
+            return None
+    return (start, end) if start < end else None
+
+
+def _spell(built: MapBuilder, text: str, start: int, end: int) -> None:
+    """Add the identifier at *start* to *end*, each digit as its own word."""
+    previous = ""
+    for at in range(start, end):
+        ch = text[at]
+        after_word = built.last.isalnum()
+        if ch.isalnum() and (after_word or (not previous and built.last == ":")):
+            if not (ch.isalpha() and previous.isalpha()):
+                built.replace(" ", at, at)
+        if ch in "0123456789":
+            built.replace(_decimal_digits_to_words(ch), at, at + 1)
+        elif ch == ".":
+            if after_word:
+                built.replace(" ", at, at)
+            built.replace("dot", at, at + 1)
+        else:
+            built.literal(ch, at)
+        previous = ch
+
+
+def _spell_identifiers(text: str) -> Optional[Mapped]:
+    """Read identifiers digit by digit: "PMID 123" is "PMID one two three"."""
+    built: Optional[MapBuilder] = None
+    done = 0
+    match = _IDENTIFIER_RE.search(text)
+    while match is not None:
+        found = _identifier(match)
+        if found is None:
+            match = _IDENTIFIER_RE.search(text, match.start() + 1)
+            continue
+        built = built or MapBuilder()
+        built.literal(text[done:found[0]], done)
+        _spell(built, text, *found)
+        done = found[1]
+        match = _IDENTIFIER_RE.search(text, done)
+    if built is None:
+        return None
+    built.literal(text[done:], done)
+    return built.finish()
+
+
+_HAS_DIGIT_RE = re.compile(r"[0-9]")
+
+
+def _map_numbers(text: str) -> Optional[Mapped]:
+    """Apply the number rules with their map, or return None for no change."""
+    if not _HAS_DIGIT_RE.search(text):
+        return None
+    return chain(
+        text, (_spell_identifiers, lambda changed: apply_rules(changed, _NUMBER_RULES))
+    )
+
+
 def _normalize_numbers(text: str) -> str:
     """Expand common numeric patterns to spoken English.
 
     Processed in specificity order:
+      Identifiers   PMID 123, ZIP 97239, a DOI, a phone number: digit by digit
       ISO dates     YYYY-MM-DD
       US dates      MM/DD/YYYY
-      Times         HH:MM or HH:MM:SS (24-hour converted to 12-hour + AM/PM)
+      Times         HH:MM or HH:MM:SS, with AM or PM; a 24-hour time as written
       Currency      dollar sign, pound sign, euro sign
       Percentages   N% or N.N%
       Ordinals      1st 2nd 3rd 4th ...
-      Comma integers  1,234,567
-      Decimals      N.N
+      Comma numbers   1,234,567 and 1,234.5
+      Dotted runs   v1.2.3 and 192.168.1.1: part by part
+      Decimals      N.N and .N
+      Decades       the 1990s
       Plain integers >= 1000 (4-digit treated as years 1000-2099)
     """
-
-    # -- ISO date  YYYY-MM-DD -------------------------------------------------
-    def _iso_date(m: re.Match) -> str:
-        y, mo, d = m.group(1), m.group(2), m.group(3)
-        return f"{_MONTHS_NUM.get(mo, mo)} {_ordinal_to_words(int(d))}, {_year_to_words(int(y))}"
-
-    text = re.sub(r"\b(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b", _iso_date, text)
-
-    # -- US date  MM/DD/YYYY --------------------------------------------------
-    def _us_date(m: re.Match) -> str:
-        mo, d, y = m.group(1), m.group(2), m.group(3)
-        return f"{_MONTHS_NUM.get(mo.zfill(2), mo)} {_ordinal_to_words(int(d))}, {_year_to_words(int(y))}"
-
-    text = re.sub(
-        r"\b(0?[1-9]|1[0-2])/(0?[1-9]|[12]\d|3[01])/(\d{4})\b", _us_date, text
-    )
-
-    # -- Times  HH:MM  (optional explicit AM/PM consumed to avoid duplication) ---
-    def _time_val(m: re.Match) -> str:
-        h, mi = int(m.group(1)), int(m.group(2))
-        explicit = (m.group(3) or "").strip().upper()  # "AM", "PM", or ""
-        if h == 0 and mi == 0 and not explicit:
-            return "midnight"
-        if h == 12 and mi == 0 and not explicit:
-            return "noon"
-        if explicit == "PM" and h < 12:
-            h12 = h  # 3:45 PM -> keep h=3
-            period = "PM"
-        elif explicit == "AM":
-            h12 = h % 12 or 12
-            period = "AM"
-        else:
-            period = "AM" if h < 12 else "PM"
-            h12 = h if h <= 12 else h - 12
-        if mi == 0:
-            return f"{_int_to_words(h12)} {period}"
-        return f"{_int_to_words(h12)} {_int_to_words(mi)} {period}"
-
-    text = re.sub(
-        r"\b([01]?\d|2[0-3]):([0-5]\d)(?::\d\d)?\s*([AaPp][Mm])?", _time_val, text
-    )
-
-    # -- Currency  $  £  € ----------------------------------------------------
-    _CURR: Dict[str, tuple] = {
-        "$": ("dollar", "cent"),
-        "\u00a3": ("pound", "penny"),
-        "\u20ac": ("euro", "cent"),
-    }
-
-    def _currency_val(m: re.Match) -> str:
-        sym = m.group(1)
-        whole = m.group(2).replace(",", "")
-        frac = (m.group(3) or "00")[:2].ljust(2, "0")
-        major, minor = _CURR.get(sym, ("dollar", "cent"))
-        parts: List[str] = []
-        wi = int(whole)
-        if wi:
-            parts.append(f"{_int_to_words(wi)} {major}{'s' if wi != 1 else ''}")
-        fi = int(frac)
-        if fi:
-            parts.append(f"{_int_to_words(fi)} {minor}{'s' if fi != 1 else ''}")
-        return " and ".join(parts) if parts else f"zero {major}s"
-
-    text = re.sub(r"([$\u00a3\u20ac])(\d[\d,]*)\.?(\d{2})?", _currency_val, text)
-
-    # -- Percentages  75%  3.5% -----------------------------------------------
-    def _pct(m: re.Match) -> str:
-        num = m.group(1)
-        if "." in num:
-            whole, frac = num.split(".", 1)
-            return f"{_int_to_words(int(whole)) if whole else 'zero'} point {_decimal_digits_to_words(frac)} percent"
-        return f"{_int_to_words(int(num))} percent"
-
-    text = re.sub(r"\b(\d+(?:\.\d+)?)%", _pct, text)
-
-    # -- Ordinals  1st  2nd  3rd  4th ... ------------------------------------
-    text = re.sub(
-        r"\b(\d+)(?:st|nd|rd|th)\b",
-        lambda m: _ordinal_to_words(int(m.group(1))),
-        text,
-        flags=re.IGNORECASE,
-    )
-
-    # -- Large integers with comma separators  1,234,567 ----------------------
-    text = re.sub(
-        r"\b\d{1,3}(?:,\d{3})+\b",
-        lambda m: _int_to_words(int(m.group().replace(",", ""))),
-        text,
-    )
-
-    # -- Decimal numbers  3.14  0.5 -------------------------------------------
-    def _decimal(m: re.Match) -> str:
-        return f"{_int_to_words(int(m.group(1)))} point {_decimal_digits_to_words(m.group(2))}"
-
-    text = re.sub(r"(?<![\d/\-])\b(\d+)\.(\d+)\b(?![-/\d])", _decimal, text)
-
-    # -- Plain integers >= 1000 (smaller ones TTS handles reliably) -----------
-    def _plain_int(m: re.Match) -> str:
-        n = int(m.group())
-        if 1000 <= n <= 2099:
-            return _year_to_words(n)
-        return _int_to_words(n)
-
-    text = re.sub(r"(?<!\.)\b(\d{4,})\b(?!\.)", _plain_int, text)
-
-    return text
+    changed = _map_numbers(text)
+    return changed.text if changed else text
