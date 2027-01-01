@@ -8,6 +8,9 @@ Assertions were written against the *observed* output of the current code.  A
 couple of behaviours that look like bugs are pinned with ``# NOTE`` comments so
 the tests stay green while the surprising behaviour stays visible.
 """
+import json
+from pathlib import Path
+
 import pytest
 
 import star.settings as _settings_mod
@@ -27,6 +30,56 @@ from star.ttstext import (
     _text_to_ssml,
     _year_to_words,
 )
+from star.ttstext.narration import plan
+from star.ttstext.sentences import sentences
+
+VECTORS = Path(__file__).parent / "fixtures" / "narration"
+
+
+def _load(name):
+    return json.loads((VECTORS / name).read_text(encoding="utf-8"))
+
+
+def _spoken(text, settings=None):
+    """Return what a plan of *text* says, with every map checked."""
+    said = []
+    for u in plan(text, 0, settings or {}).utterances:
+        u.check()
+        for span in u.spans:
+            if span.kind == "literal":
+                source = text[span.src_start:span.src_end]
+                assert u.text[span.spoken_start:span.spoken_end] == source
+        said.append(u.text)
+    return " ".join(said)
+
+
+# ── vectors ported from textweaver ────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("text,expected", _load("numbers.json"))
+def test_number_vectors(text, expected):
+    assert _normalize_numbers(text) == expected
+    _spoken(text)
+
+
+@pytest.mark.parametrize("text,expected", _load("math.json"))
+def test_math_vectors(text, expected):
+    assert _normalize_math_inline(text) == expected
+    _spoken(text)
+
+
+@pytest.mark.parametrize(
+    "text,expected", _load("identifiers.json") + _load("abbreviations.json")
+)
+def test_identifier_and_abbreviation_vectors(text, expected):
+    assert _spoken(text) == expected
+
+
+@pytest.mark.parametrize("expected", _load("sentences.json"))
+def test_sentence_vectors(expected):
+    text = ("\n" if expected[0] in ("2. Methods", "A heading") else " ").join(expected)
+    assert [text[a:b].strip() for a, b in sentences(text)] == expected
+    _spoken(text)
 
 
 # ── _int_to_words ─────────────────────────────────────────────────────────────
