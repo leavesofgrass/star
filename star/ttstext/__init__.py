@@ -8,7 +8,7 @@ resolving unchanged.
 """
 from .._runtime import *  # noqa: F401,F403
 
-from .markdown import _strip_markdown_for_tts
+from .markdown import _strip_markdown_for_tts, markdown_blocks
 from .ssml import _text_to_dectalk, _text_to_ssml
 from .abbreviations import (
     _ABBREV_PAIRS,
@@ -34,6 +34,7 @@ from .pipeline import _preprocess_tts_text
 # defined in the original ``ttstext.py``; the shared ``_runtime`` namespace
 # (re, List, Dict, Settings, …) is re-exported by the ``import *`` above.
 __all__ = [
+    "markdown_blocks",
     "_strip_markdown_for_tts",
     "_text_to_ssml",
     "_text_to_dectalk",
