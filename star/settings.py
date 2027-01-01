@@ -17,7 +17,7 @@ WHISPER_MODELS = ["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo
 
 #: The newest settings version: the number of the last migration step below
 #: (see ``_MIGRATIONS``).  Adding a step means raising this by one.
-SETTINGS_VERSION = 2
+SETTINGS_VERSION = 3
 
 DEFAULTS: Dict[str, Any] = {
     # Which migration steps a settings file has been through (an integer).  A
@@ -56,7 +56,7 @@ DEFAULTS: Dict[str, Any] = {
     # UI chrome language (menus, toolbar, docks).  ISO-639-1 code of a catalog
     # in star/locale/ ("en" = English source, no catalog needed).  See star/i18n.py.
     "ui_language": "en",
-    "tts_backend": "auto",  # "auto"|"pyttsx3"|"espeak"|"festival"|"coqui"|"dectalk"|"none"
+    "tts_backend": "auto",  # "auto"|"pyttsx3"|"espeak"|"piper"|"dectalk"|"none"
     "tts_rate": 265,  # words per minute — intentionally brisk
     "tts_volume": 1.0,  # 0.0 – 1.0
     "tts_voice": "",  # empty = system default (auto-resolved per platform)
@@ -70,9 +70,6 @@ DEFAULTS: Dict[str, Any] = {
     # Must live in DEFAULTS for the same reason as above: without it the yes
     # was dropped on the next launch and the dialog came back.
     "eloquence_license_ack": False,
-    # Opt-in ElevenLabs cloud neural voice.  Empty = disabled (no network egress);
-    # paste a key AND select the "elevenlabs" engine to enable.  See star/tts/cloud.
-    "elevenlabs_api_key": "",
     "tts_auto_play": False,  # start reading on file open
     "tts_skip_code": True,  # don't read code blocks aloud
     "wrap_width": 0,  # 0 = terminal width
@@ -442,10 +439,51 @@ def _migrate_highlight_lead(data: Dict[str, Any]) -> List[str]:
     return []
 
 
+# Engines star no longer has: the tts_backend value -> the name users know.
+_REMOVED_ENGINES: Dict[str, str] = {
+    "festival": "Festival",
+    "coqui": "Coqui",
+    "elevenlabs": "ElevenLabs",
+}
+
+
+def replace_removed_engine(values: Dict[str, Any]) -> str:
+    """Point settings, or a profile, that name a removed engine at ``auto``.
+
+    The saved voice is emptied with it.  ``tts_voice`` is one setting shared
+    by every engine, so the engine chosen next would be handed a voice it does
+    not have (eSpeak's command line then speaks nothing at all).  A voice
+    saved with any other engine, or with no engine, is left alone.
+
+    Returns the removed engine's name, or "" when *values* names none.
+    """
+    engine = _REMOVED_ENGINES.get(str(values.get("tts_backend")), "")
+    if engine:
+        values["tts_backend"] = "auto"
+        if "tts_voice" in values:
+            values["tts_voice"] = ""
+    return engine
+
+
+def _migrate_removed_engines(data: Dict[str, Any]) -> List[str]:
+    """Step 3: Festival, Coqui and the ElevenLabs cloud voice left star.
+
+    The ElevenLabs key needs no code here: it is no longer in ``DEFAULTS``, so
+    it is dropped while loading, and the save after the steps takes it out of
+    the file.
+    """
+    settings, *profiles = _settings_and_profiles(data)
+    for profile in profiles:
+        replace_removed_engine(profile)
+    engine = replace_removed_engine(settings)
+    return [f"Engine now automatic, {engine} is gone."] if engine else []
+
+
 #: The migration steps in order: (number, step).
 _MIGRATIONS: "Tuple[Tuple[int, Callable[[Dict[str, Any]], List[str]]], ...]" = (
     (1, _migrate_early_defaults),
     (2, _migrate_highlight_lead),
+    (3, _migrate_removed_engines),
 )
 
 

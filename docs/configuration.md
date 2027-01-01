@@ -28,7 +28,7 @@ Many of these settings are exercised in the [`docs/examples/`](examples/).
 
 | Key | Default | Description |
 |---|---|---|
-| `settings_version` | `2` | Which one-time upgrades this file has been through. Set by star; leave it alone. When a new star opens an older file, it upgrades the file once, saves it, and says at startup if a choice of yours had to change |
+| `settings_version` | `3` | Which one-time upgrades this file has been through. Set by star; leave it alone. When a new star opens an older file, it upgrades the file once, saves it, and says at startup if a choice of yours had to change |
 | `theme` | `"galaxy"` | Color theme: `galaxy`, `galaxy-light`, `one-dark`, `one-light`, `dark`, `light`, `contrast`, `high-contrast` (AAA low-vision), `phosphor`, `dracula`, `nord`, `solarized-dark`, `solarized-light`, `gruvbox-dark`, `tokyo-night`, `catppuccin-mocha`, `monokai`, `sepia` (warm e-reader page), `amber` (low-blue dark), `everforest-dark`, `rose-pine`, `kanagawa`, `gruvbox-light`, or the stem of any custom `.css` file in the themes folder (pre-0.1.27 names — `obsidian`, `obsidian-light`, `zed-one-dark`, `zed-one-light` — are migrated automatically). See `qt_follow_os_theme` for automatic light/dark/high-contrast switching |
 | `qt_follow_os_theme` | `true` | Qt GUI: on startup, follow the OS light/dark/high-contrast appearance and pick a matching built-in theme — unless the user has explicitly chosen one (see `qt_theme_explicit`). Set `false` to always honor the saved `theme` |
 | `qt_theme_explicit` | `false` | Set automatically the first time the user deliberately picks a theme (Choose Theme, Next Theme, or a profile that carries a theme). Once set, OS auto-detection never overrides that choice |
@@ -37,9 +37,8 @@ Many of these settings are exercised in the [`docs/examples/`](examples/).
 | `tour_seen` | `false` | Set automatically once the first-run guided tour has been shown or skipped, so it never re-triggers on its own. The tour stays re-runnable from **Help ▸ Guided Tour** |
 | `auto_check_updates` | `false` | Opt in to a quiet, best-effort update check shortly after launch (one cached PyPI query; only speaks up if a newer release exists). Off by default for privacy/offline use — **Help ▸ Check for Updates…** always runs a manual check regardless |
 | `ui_language` | `"en"` | UI-chrome language (menus, toolbar, docks): `en`, `es`, `fr`, `de`, `pt`, `ar` (rendered right-to-left). See [Interface language](features.md#interface-language-i18n) |
-| `tts_backend` | `"auto"` | TTS engine: `auto`, `pyttsx3`, `applesay` (macOS `say`; the `auto` default on macOS), `qtspeech` (Qt's `QTextToSpeech` — native word-boundary events; new in 0.1.29), `eloquence` (the classic Eloquence voice via OpenEVV, Windows; exact word highlighting — see [Getting Eloquence](features.md#getting-eloquence)), `espeak`, `festival`, `piper`, `coqui`, `dectalk`, `elevenlabs` (cloud; needs `elevenlabs_api_key`), `none` |
+| `tts_backend` | `"auto"` | TTS engine: `auto`, `pyttsx3`, `applesay` (macOS `say`; the `auto` default on macOS), `qtspeech` (Qt's `QTextToSpeech` — native word-boundary events; new in 0.1.29), `eloquence` (the classic Eloquence voice via OpenEVV, Windows; exact word highlighting — see [Getting Eloquence](features.md#getting-eloquence)), `espeak`, `piper`, `dectalk`, `none` |
 | `piper_model` | `""` | Path to a Piper `.onnx` voice model for the `piper` backend (neural, offline). The matching `.onnx.json` must sit beside it. Also honored: `PIPER_MODEL` env var and Piper voice directories. |
-| `elevenlabs_api_key` | `""` | API key for the opt-in `elevenlabs` cloud neural voice. Empty = disabled (no network egress); paste a key **and** select the `elevenlabs` engine to enable |
 | `tts_rate` | `265` | Reading speed in words per minute |
 | `tts_volume` | `1.0` | Volume from `0.0` (silent) to `1.0` (full) |
 | `tts_voice` | `""` | Voice ID; empty = system default (auto-resolved via `tts_prefer_voice`) |

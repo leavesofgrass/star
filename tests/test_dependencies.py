@@ -100,7 +100,7 @@ def test_available_implies_really_present(dep):
     This is the safety invariant: a guard flag claiming a package is present
     when the import would actually fail is exactly the bug that crashes the app
     at the point of use.  The reverse (package importable but flag ``False`` for
-    a secondary reason, e.g. Coqui's heavier import failing) is allowed.
+    a secondary reason, e.g. the package's own import failing) is allowed.
     """
     status = next(s for s in dependency_status() if s["key"] == dep["key"])
     if not status["available"]:

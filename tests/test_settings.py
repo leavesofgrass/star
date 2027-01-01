@@ -423,3 +423,88 @@ def test_step_2_survives_profiles_that_are_not_profiles(profiles):
     data = {"highlight_lead_words": 1, "profiles": profiles}
     assert settings_mod._migrate_highlight_lead(data) == []
     assert data == {"highlight_lead_words": 0, "profiles": profiles}
+
+
+# ── Step 3: Festival, Coqui and the cloud voices are gone ────────────────────
+
+_REMOVED = [
+    ("festival", "Festival"),
+    ("coqui", "Coqui"),
+    ("elevenlabs", "ElevenLabs"),
+]
+
+
+@pytest.mark.parametrize("version", [None, 2])
+@pytest.mark.parametrize("engine, name", _REMOVED)
+def test_step_3_turns_a_removed_engine_into_auto_and_says_so(
+    settings_file, engine, name, version
+):
+    data = {"tts_backend": engine, "tts_voice": "a voice of its own"}
+    if version is not None:
+        data["settings_version"] = version
+    _write(settings_file, data)
+    s = Settings()
+    assert s.get("tts_backend") == "auto"
+    assert s.get("tts_voice") == ""
+    disk = _on_disk(settings_file)
+    assert (disk["tts_backend"], disk["tts_voice"]) == ("auto", "")
+    assert s.migration_notes == [f"Engine now automatic, {name} is gone."]
+    assert name in s.migration_notes[0][:40]  # one Braille line says it all
+    assert Settings().migration_notes == []  # said once, not at every start
+
+
+@pytest.mark.parametrize("engine", ["auto", "espeak", "piper", "silent", "someplugin"])
+def test_step_3_keeps_every_other_engine_and_its_voice(settings_file, engine):
+    _write(settings_file, {"tts_backend": engine, "tts_voice": "kal_diphone"})
+    s = Settings()
+    assert s.get("tts_backend") == engine
+    assert s.get("tts_voice") == "kal_diphone"
+    assert s.migration_notes == []
+
+
+def test_step_3_runs_over_every_stored_profile(settings_file):
+    _write(
+        settings_file,
+        {
+            "tts_backend": "espeak",
+            "tts_voice": "en-gb",
+            "profiles": {
+                "gone": {"tts_backend": "festival", "tts_voice": "kal_diphone"},
+                "gone, no voice": {"tts_backend": "coqui", "tts_rate": 200},
+                "kept": {"tts_backend": "piper", "tts_voice": "voice.onnx"},
+                "voice only": {"tts_voice": "kal_diphone"},
+            },
+        },
+    )
+    s = Settings()
+    expected = {
+        "gone": {"tts_backend": "auto", "tts_voice": ""},
+        "gone, no voice": {"tts_backend": "auto", "tts_rate": 200},
+        "kept": {"tts_backend": "piper", "tts_voice": "voice.onnx"},
+        "voice only": {"tts_voice": "kal_diphone"},
+    }
+    assert s.get("profiles") == expected
+    assert _on_disk(settings_file)["profiles"] == expected
+    # Each holder is judged by its own engine.
+    assert (s.get("tts_backend"), s.get("tts_voice")) == ("espeak", "en-gb")
+
+
+def test_the_elevenlabs_key_leaves_the_file_at_the_first_start(settings_file):
+    _write(
+        settings_file,
+        {"elevenlabs_api_key": "placeholder-secret-value", "tts_rate": 300},
+    )
+    s = Settings()
+    assert "elevenlabs_api_key" not in DEFAULTS
+    assert s.get("elevenlabs_api_key") is None
+    raw = settings_file.read_bytes()
+    assert b"elevenlabs" not in raw
+    assert b"placeholder-secret-value" not in raw
+    assert b'"tts_rate": 300' in raw
+
+
+def test_step_3_survives_an_engine_that_is_not_a_name(settings_file):
+    _write(settings_file, {"tts_backend": ["festival"], "tts_voice": "x"})
+    s = Settings()
+    assert s.get("tts_backend") == ["festival"]
+    assert s.migration_notes == []

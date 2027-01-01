@@ -152,8 +152,8 @@ all = [
     "rarfile",
     # Speech-to-text dictation ([transcribe]).  Included since faster-whisper
     # replaced openai-whisper/PyTorch (0.1.25): the CTranslate2 stack is
-    # ~150 MB, small enough for the batteries-included install.  Coqui TTS and
-    # [ner] (spaCy + language model) remain the only groups outside `all`.
+    # ~150 MB, small enough for the batteries-included install.  [ner]
+    # (spaCy + language model) is the only feature group outside `all`.
     "faster-whisper",
     "sounddevice",
     "numpy",
@@ -175,12 +175,9 @@ applesay   = "star.tts.applesay:AppleSayBackend"
 qtspeech   = "star.tts.qtspeech:QtSpeechBackend"
 espeak     = "star.tts.espeak:ESpeakBackend"
 espeaklib  = "star.tts.espeak:ESpeakLibBackend"
-festival   = "star.tts.festival:FestivalBackend"
 piper      = "star.tts.piper:PiperBackend"
-coqui      = "star.tts.coqui:CoquiBackend"
 dectalk    = "star.tts.dectalk:DECtalkBackend"
 dectalkdll = "star.tts.dectalk:DECtalkDLLBackend"
-elevenlabs = "star.tts.cloud.elevenlabs:ElevenLabsBackend"
 # NOTE: qtspeech (Qt-native system voices) is intentionally NOT registered yet —
 # deferred until its audio output is verified on real Windows/macOS/Linux
 # hardware.  At priority 35 it displaced the reliable pyttsx3/SAPI default in

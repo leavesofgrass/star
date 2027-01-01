@@ -56,12 +56,13 @@ class SelectionMixin:
         ``"auto"`` walks every auto-eligible engine and takes the first that
         reports itself available; everything falls back to :class:`SilentBackend`.
 
-        An explicit engine that is not available (not installed, no key, an
-        unknown name) falls back to automatic selection, and
-        :attr:`last_engine_error` tells the user which engine is speaking
-        instead, so the document is never read by a silent backend with a
-        moving highlight.  ``"silent"`` and ``"none"`` are a deliberate choice
-        of no speech and never fall back.
+        An explicit engine that is not available (not installed, an unknown
+        name) falls back to automatic selection, and :attr:`last_engine_error`
+        tells the user which engine is speaking instead.  When automatic
+        selection finds no engine at all, that note says so, so the document
+        is never read by a silent backend with a moving highlight and no word
+        of it.  ``"silent"`` and ``"none"`` are a deliberate choice of no
+        speech: they never fall back and leave no note.
         """
         from ...plugins import PluginRegistry
 
@@ -93,7 +94,7 @@ class SelectionMixin:
             # (deprecated NSSpeech / experimental AVSpeech).  Everywhere else
             # `say` is unavailable and pyttsx3 (the system voice: SAPI5 /
             # NSSpeech) is star's default, then the bundled DECtalk.dll
-            # ("Perfect Paul"), eSpeak, Festival, and the DECtalk CLI.
+            # ("Perfect Paul"), eSpeak, and the DECtalk CLI.
             for cls in classes:
                 if cls.name in self._AUTO_SKIP:
                     continue
@@ -115,6 +116,8 @@ class SelectionMixin:
                 self.last_engine_error = f"{unavailable} unavailable, no engine found"
             else:
                 self.last_engine_error = f"{unavailable} unavailable, using {chosen.name}"
+        elif chosen is None and not explicit:
+            self.last_engine_error = "No speech engine found, reading silently"
 
     def _construct_backend(self, cls: "type[TTSBackend]") -> TTSBackend:
         """Instantiate *cls* with the per-engine constructor arguments derived

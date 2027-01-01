@@ -558,3 +558,46 @@ def test_by_default_the_painted_word_is_the_spoken_word(qapp, saved):
         win._rsvp_overlay = None
         win.close()
         qapp.processEvents()
+
+
+def test_removed_engine_on_a_computer_with_no_other_is_explained_once(
+    qapp, monkeypatch, tmp_path
+):
+    """A settings file that names Festival, and no engine left: after the
+    first document has loaded the status line says both things, and the
+    one-second status tick does not replace them."""
+    import json
+    import time
+
+    from star import settings as settings_mod
+    from star.gui import main_window
+    from star.plugins import override_plugins
+
+    saved = tmp_path / "settings.json"
+    saved.write_text(
+        json.dumps({"tts_backend": "festival", "tts_voice": "kal_diphone"}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(settings_mod, "SETTINGS_FILE", saved)
+    note = (
+        "Engine now automatic, Festival is gone. "
+        "No speech engine found, reading silently"
+    )
+    with override_plugins(backends=[]):
+        win = main_window.StarWindow(settings_mod.Settings())
+        try:
+            loaded = []
+            win._restore_signal.connect(
+                lambda: loaded.append(True), main_window._QUEUED
+            )
+            win._stats_poll()  # a tick before the document has loaded
+            deadline = time.monotonic() + 30  # only bounds a failure
+            while not loaded and time.monotonic() < deadline:
+                qapp.processEvents()
+                time.sleep(0.01)
+            assert loaded, "the first document never finished loading"
+            win._stats_poll()
+            assert win.statusBar().currentMessage() == note
+        finally:
+            win.close()
+            qapp.processEvents()

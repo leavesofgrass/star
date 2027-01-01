@@ -679,10 +679,8 @@ _BACKENDS = {
     "QtSpeechBackend": ("qtspeech", 35),
     "ESpeakLibBackend": ("espeak", 40),
     "ESpeakBackend": ("espeak", 50),
-    "FestivalBackend": ("festival", 60),
     "DECtalkBackend": ("dectalk", 70),
     "PiperBackend": ("piper", 100),
-    "CoquiBackend": ("coqui", 110),
 }
 
 
@@ -693,7 +691,7 @@ def fake_backends():
     Injects the fakes through the plugin registry (``override_plugins``) — the
     same path TTSManager now uses for discovery — so no real engine is ever
     constructed.  Returns the mapping ``{class_name: fake_class}`` so a test can
-    mark one available via ``fakes["FestivalBackend"]._avail = True``.
+    mark one available via ``fakes["PiperBackend"]._avail = True``.
     """
     fakes = {
         real_name: _fake_backend_cls(real_name, public, prio)
@@ -775,8 +773,8 @@ def test_manager_qtspeech_never_changes_auto_but_is_selectable(fake_backends):
 
 
 def test_manager_explicit_preference_selected(fake_backends):
-    fake_backends["FestivalBackend"]._avail = True
-    assert _manager("festival").backend_name == "festival"
+    fake_backends["PiperBackend"]._avail = True
+    assert _manager("piper").backend_name == "piper"
 
 
 def test_manager_silent_preference_is_silent(fake_backends):
@@ -807,16 +805,62 @@ def test_manager_unavailable_explicit_engine_falls_back_and_says_so(fake_backend
 
 
 def test_manager_unavailable_engine_with_nothing_else_says_so(fake_backends):
-    mgr = _manager("festival")  # nothing at all is available
+    mgr = _manager("piper")  # nothing at all is available
     assert mgr.backend_name == "silent"
-    assert mgr.last_engine_error == "festival unavailable, no engine found"
+    assert mgr.last_engine_error == "piper unavailable, no engine found"
+
+
+def test_manager_auto_with_no_engine_says_so(fake_backends):
+    """Automatic selection that finds nothing leaves a note too: the highlight
+    moves while nothing is heard, so star must say why."""
+    mgr = _manager("auto")
+    assert mgr.backend_name == "silent"
+    assert mgr.last_engine_error == "No speech engine found, reading silently"
+    assert len(mgr.last_engine_error) <= 40  # one Braille line
+
+
+def test_manager_auto_with_an_engine_leaves_no_note(fake_backends):
+    fake_backends["Pyttsx3Backend"]._avail = True
+    assert _manager("auto").last_engine_error == ""
+
+
+@pytest.mark.parametrize("name", ["festival", "coqui", "elevenlabs"])
+def test_manager_treats_a_removed_engine_as_any_unknown_name(fake_backends, name):
+    """``--backend festival`` still works: it falls back and says so."""
+    fake_backends["Pyttsx3Backend"]._avail = True
+    mgr = _manager(name)
+    assert mgr.backend_name == "pyttsx3"
+    assert mgr.last_engine_error == f"{name} unavailable, using pyttsx3"
+
+
+def test_manager_hands_its_first_engine_note_to_the_migration_notes(fake_backends):
+    """A settings file that named a removed engine, on a computer with no
+    other: both things are said, in one message, and the status tick finds
+    nothing left that could replace it."""
+    s = Settings()
+    s["tts_backend"] = "auto"
+    s.migration_notes = ["Engine now automatic, Festival is gone."]
+    mgr = tts.TTSManager(s)
+    assert mgr.last_engine_error == ""
+    assert s.take_migration_notes() == (
+        "Engine now automatic, Festival is gone. "
+        "No speech engine found, reading silently"
+    )
+
+
+def test_manager_keeps_its_engine_note_when_nothing_was_migrated(fake_backends):
+    s = Settings()
+    s["tts_backend"] = "auto"
+    mgr = tts.TTSManager(s)
+    assert mgr.last_engine_error == "No speech engine found, reading silently"
+    assert s.take_migration_notes() == ""
 
 
 def test_manager_available_explicit_engine_leaves_no_note(fake_backends):
-    fake_backends["FestivalBackend"]._avail = True
+    fake_backends["PiperBackend"]._avail = True
     fake_backends["Pyttsx3Backend"]._avail = True
-    mgr = _manager("festival")
-    assert mgr.backend_name == "festival"
+    mgr = _manager("piper")
+    assert mgr.backend_name == "piper"
     assert mgr.last_engine_error == ""
 
 
@@ -832,9 +876,9 @@ def test_change_backend_to_unavailable_engine_falls_back(fake_backends):
 
 
 def test_manager_applies_rate_and_volume_to_selected_backend(fake_backends):
-    fake_backends["FestivalBackend"]._avail = True
+    fake_backends["PiperBackend"]._avail = True
     s = Settings()
-    s["tts_backend"] = "festival"
+    s["tts_backend"] = "piper"
     s["tts_rate"] = 180
     s["tts_volume"] = 0.4
     s["tts_prefer_voice"] = ""
@@ -971,7 +1015,7 @@ def test_resolve_default_voice_no_match_is_noop(fake_backends):
     assert mgr._backend.chosen is None
 
 
-# ── 0.1.22 audit: export guards + ElevenLabs RIFF wrap ───────────────────────
+# ── 0.1.22 audit: export guards ──────────────────────────────────────────────
 
 
 def test_export_audio_rejects_empty_text(tmp_path):
@@ -985,24 +1029,6 @@ def test_export_audio_rejects_empty_text(tmp_path):
         mgr.export_audio("   \n  ", str(tmp_path / "out.wav"))
     with pytest.raises(ValueError, match="no readable text"):
         mgr.export_subtitles("", str(tmp_path / "out.srt"))
-
-
-def test_elevenlabs_riff_wraps_raw_pcm():
-    """output_format=pcm_16000 returns HEADERLESS PCM — the backend must wrap
-    it in a real RIFF/WAV container before playback or .wav export."""
-    from star.tts.cloud.elevenlabs import ElevenLabsBackend
-
-    raw = b"\x00\x01" * 800  # fake 16-bit PCM samples
-    wrapped = ElevenLabsBackend._riff_wrap(raw, 16000)
-    assert wrapped[:4] == b"RIFF" and wrapped[8:12] == b"WAVE"
-    import io
-    import wave
-
-    with wave.open(io.BytesIO(wrapped)) as w:
-        assert w.getframerate() == 16000
-        assert w.getnchannels() == 1
-        assert w.getsampwidth() == 2
-        assert w.readframes(w.getnframes()) == raw
 
 
 def test_espeak_synth_size_shim_reports_true_buffer_size(monkeypatch):

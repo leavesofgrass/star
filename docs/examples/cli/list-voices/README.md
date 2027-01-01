@@ -27,10 +27,10 @@ eSpeak-NG or pyttsx3 can find.)
 - `star --list-voices` creates a `TTSManager`, calls `list_voices()`, and
   prints each voice's ID, display name, and language code, tab-separated.
 - star supports many engines: pyttsx3 (SAPI5 / NSSpeech / eSpeak), macOS
-  `say`, eSpeak-NG, Festival, **Piper** (neural, offline), Coqui, DECtalk,
-  and **ElevenLabs** (cloud). The command shows the voices of the automatically
-  selected engine — rerun with `star --backend NAME --list-voices` to list
-  another engine's voices.
+  `say`, Eloquence, Qt speech, eSpeak-NG, **Piper** (neural, offline), and
+  DECtalk. The command shows the voices of the automatically selected engine —
+  rerun with `star --backend NAME --list-voices` to list another engine's
+  voices.
 - In the GUI, the **Voice Manager (F4)** gives a richer view — browse, filter,
   preview, and favorite voices, plus one-click download of Piper neural voices.
 

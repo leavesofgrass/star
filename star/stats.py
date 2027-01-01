@@ -360,12 +360,14 @@ def _import_profiles(
     settings; legacy theme names are resolved through the same aliases the
     settings migration uses; and an export written by 0.1.33 or earlier has
     its old default highlight lead of 1 turned into 0, as that migration does.
-    Same-name profiles are overwritten — an export is the user's chosen source
-    of truth.
+    A profile that names an engine star no longer has gets automatic selection
+    and no saved voice.  Same-name profiles are overwritten — an export is the
+    user's chosen source of truth.
 
     Returns ``(imported_names, dropped_keys)``.  Raises ``ValueError`` with a
     readable message when *payload* is not a profile export.
     """
+    from .settings import replace_removed_engine
     from .themes import resolve_theme_name
 
     if not isinstance(payload, dict) or "profiles" not in payload:
@@ -394,6 +396,7 @@ def _import_profiles(
             if k == "highlight_lead_words" and v == 1 and highlight_ahead:
                 v = 0
             clean[k] = v
+        replace_removed_engine(clean)
         if clean:
             profiles[name.strip()] = clean
             imported.append(name.strip())

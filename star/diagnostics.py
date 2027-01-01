@@ -108,12 +108,6 @@ OPTIONAL_DEPENDENCIES: List[Dict[str, Any]] = [
         "install": "pip install pyttsx3",
     },
     {
-        "key": "coqui", "label": "Coqui TTS (neural)", "group": "Speech",
-        "module": "star._runtime", "attr": "_COQUI", "kind": "bool",
-        "probe": ["TTS"], "enables": "Coqui neural text-to-speech",
-        "install": "pip install TTS",
-    },
-    {
         "key": "piper", "label": "Piper (neural, offline)", "group": "Speech",
         "module": "star._runtime", "attr": "_PIPER_BIN", "kind": "path",
         "binary": "piper",
@@ -324,7 +318,7 @@ OPTIONAL_DEPENDENCIES: List[Dict[str, Any]] = [
 PLUGIN_ENTRY_POINTS: dict[str, list[str]] = {
     "star.backends": [
         "silent", "pyttsx3", "applesay", "espeak", "espeaklib",
-        "festival", "piper", "coqui", "dectalk", "dectalkdll",
+        "piper", "dectalk", "dectalkdll",
     ],
     "star.formats": [
         "pdf", "epub", "docx", "odt", "pptx", "xlsx",

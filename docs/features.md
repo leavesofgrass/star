@@ -55,7 +55,7 @@ the [Usage Guide](usage_guide.md); for the settings that tune them, see
 |---|---|
 | Qt GUI (primary) | Windowed application with menu bar, toolbar, dock panels, and a keyboard shortcut for every command; launches by default when PyQt6/PyQt5 is installed |
 | Terminal TUI (secondary) | Full-featured, fully keyboard-driven curses interface for headless / text-only use; force it with `--tui` |
-| Built-in TTS | pyttsx3 (SAPI5 / NSSpeechSynthesizer / eSpeak-NG), macOS `say` (native, default on Mac), eSpeak-NG (in-process libespeak-ng, or CLI), DECtalk, Festival, Piper (neural, offline, free), Coqui, ElevenLabs (opt-in cloud neural) |
+| Built-in TTS | pyttsx3 (SAPI5 / NSSpeechSynthesizer / eSpeak-NG), macOS `say` (native, default on Mac), eSpeak-NG (in-process libespeak-ng, or CLI), DECtalk, Piper (neural, offline, free) |
 | Voice Manager | Browse, filter, preview, and favorite voices across every engine (`F4`); one-click download of offline Piper neural voices |
 | eSpeak-NG playback sync | Driven in-process via libespeak-ng (ctypes); per-word events carry their audio position, so the highlight follows the actual audio, not a timer estimate |
 | Default reading rate | **265 wpm** — intentionally brisk; adjustable at runtime |
@@ -217,16 +217,18 @@ Worked example: [`docs/examples/library/load-a-document`](examples/library/load-
 In `auto` mode (the default), `star` chooses the first available backend in this
 order: **macOS `say` (Mac only) → Eloquence (when installed, Windows) →
 pyttsx3 → DECtalk (in-process DLL, when present) → Qt speech → eSpeak-NG →
-Festival → DECtalk CLI → silent**. On a Mac this guarantees a native Apple
+DECtalk CLI → silent**. On a Mac this guarantees a native Apple
 voice even without any Python packages; on Windows, installing Eloquence
 makes it the reading voice.
 
 Switch engines any time with **Speech → Choose TTS Engine…** (`Ctrl+Shift+G`) or
 `M-x tts-backend`. If the engine you chose is not available (not installed,
-no key, or gone since last time), star falls back to the `auto` order and
+or gone since last time), star falls back to the `auto` order and
 says so on the status line, for example "eloquence unavailable, using
 pyttsx3"; your choice is kept, so the engine is used again once it is back.
-Choosing **none** is the one deliberate silence and never falls back.
+If `auto` finds no engine at all, the status line says "No speech engine
+found, reading silently". Choosing **none** is the one deliberate silence: it
+never falls back and says nothing.
 
 ### Getting Eloquence
 
@@ -284,25 +286,18 @@ backend already uses them. On **Windows** there are two routes:
   | macOS | `brew install espeak` |
   | Windows | `winget install eSpeak-NG.eSpeak-NG`, or the [espeak-ng releases](https://github.com/espeak-ng/espeak-ng/releases) installer (puts `libespeak-ng.dll` + `espeak-ng.exe` on PATH) |
 
-- **Festival** — Linux Festival synthesis; the `festival` binary must be on PATH.
 - **Piper (neural, offline, free)** — [Piper](https://github.com/rhasspy/piper)
   gives natural neural-quality speech entirely offline. Install the `piper`
   binary, download a voice model (`.onnx` + `.onnx.json`), and point star at it
   via `piper_model`, the `PIPER_MODEL` env var, or a Piper voice directory. Piper
   is **opt-in** and never chosen in `auto` mode.
-- **Coqui TTS** — neural TTS via the Coqui library (`pip install TTS`); high
-  quality but needs a GPU-capable machine for real-time synthesis. Opt-in.
-- **ElevenLabs (cloud neural, opt-in)** — premium neural voices from the
-  ElevenLabs cloud API. It is **strictly opt-in and privacy-preserving**: nothing
-  ever leaves your machine unless you paste a key (`elevenlabs_api_key`) **and**
-  choose the cloud voice, and on any failure (no key, offline, quota) star
-  silently falls back to a local engine. Never chosen in `auto` mode.
 - **DECtalk** — the legendary "Perfect Paul" synthesizer; all nine classic
   speakers appear in the voice picker. Set `DECTALK_BIN` to a `dtalk`/`dectalk`
   CLI, or install system DECtalk. Source:
   [github.com/dectalk/dectalk](https://github.com/dectalk/dectalk).
-- **Silent (fallback)** — when no TTS engine is available, star falls back to
-  silent mode; all display, navigation, search, and export features keep working.
+- **Silent (fallback)** — when no TTS engine is available, star says so on the
+  status line and falls back to silent mode; all display, navigation, search,
+  and export features keep working.
 
 ### Switching backends at runtime
 
@@ -310,10 +305,7 @@ backend already uses them. On **Windows** there are two routes:
 M-x tts-backend pyttsx3
 M-x tts-backend applesay     # macOS native `say`
 M-x tts-backend espeak
-M-x tts-backend festival
 M-x tts-backend piper        # neural, offline, free (needs a .onnx model)
-M-x tts-backend coqui
-M-x tts-backend elevenlabs   # opt-in cloud neural (needs an API key)
 M-x tts-backend dectalk
 M-x tts-backend none
 ```
@@ -394,7 +386,7 @@ bracket before the word) still lights its word.
   audio position; a background timer advances the highlight at the configured
   rate and callbacks correct its estimate. SAPI5's callbacks can lag and burst,
   so the timer stays the baseline.
-- **DECtalk / Festival / Piper / Coqui / macOS `say`** — no word-level events;
+- **DECtalk / Piper / macOS `say`** — no word-level events;
   star uses the reading rate (wpm) to advance the highlight on a timer.
 
 **Granularity (word / sentence / both):** by default the single spoken word is

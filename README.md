@@ -99,13 +99,10 @@ notes) are in the **[Installation guide](docs/installation.md)**.
 - **Many TTS engines:** pyttsx3 (SAPI5 / NSSpeechSynthesizer), macOS `say`,
   **Eloquence** — the classic screen-reader voice, via open-source OpenEVV on
   Windows, with all eight classic voices (**Reed, Shelley, Bobby, Rod, Glen,
-  Sandy, Grandma, Grandpa**) — Qt speech, eSpeak-NG, Festival, **Piper**
-  (neural, offline, free), Coqui, and DECtalk.
+  Sandy, Grandma, Grandpa**) — Qt speech, eSpeak-NG, **Piper** (neural,
+  offline, free), and DECtalk.
 - **Voice Manager (F4):** browse, filter, preview, and favorite voices, with
-  one-click download of offline Piper neural voices. Opt-in **ElevenLabs cloud
-  voices** stay private by default: text leaves your machine only after you set
-  a key *and* choose the cloud voice, and any failure falls back to a local
-  engine.
+  one-click download of offline Piper neural voices.
 
 ### 📖 Reading almost anything
 

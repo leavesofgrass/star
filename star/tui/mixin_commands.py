@@ -224,7 +224,7 @@ class CommandsMixin:
             "volume-up": lambda: self._volume_change(+0.1),
             "volume-down": lambda: self._volume_change(-0.1),
             "tts-backend": lambda: self._enter_minibuffer(
-                "TTS backend (pyttsx3/eloquence/espeak/festival/piper/coqui/dectalk/none): ",
+                "TTS backend (pyttsx3/eloquence/espeak/piper/dectalk/none): ",
                 on_commit=self._change_backend_command,
             ),
             # tts-voice now opens the interactive picker (same as voice-picker

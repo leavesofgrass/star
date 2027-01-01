@@ -258,8 +258,8 @@ except Exception:
     pass
 
 _excludes = [
-    # Coqui TTS is a heavy, optional neural backend unrelated to dictation;
-    # Windows uses the built-in SAPI5 voices via pyttsx3.
+    # The "TTS" package is a heavy neural speech library that star does not
+    # use; keep it out if the build environment happens to have it.
     "TTS",
     "tensorflow",
     "tkinter",

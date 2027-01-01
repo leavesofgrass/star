@@ -132,3 +132,64 @@ def test_handler_for_returns_none_for_unknown_ext():
     with override_plugins(formats=[]):
         reg = PluginRegistry.get()
         assert reg.handler_for(Path("example.zzz")) is None
+
+
+# ── engines star no longer has; engines that declare nothing ─────────────────
+
+def test_removed_engines_are_not_registered():
+    """Festival, Coqui and ElevenLabs left in 0.1.34, in the project file and
+    in the registry (a stale install would still name them)."""
+    import tomllib
+
+    removed = {"festival", "coqui", "elevenlabs"}
+    project = tomllib.loads(
+        (Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8")
+    )["project"]
+    assert not removed & set(project["entry-points"]["star.backends"])
+    assert not removed & {cls.name for cls in PluginRegistry.get().backends}
+
+
+def test_engine_with_no_capability_attributes_is_timer_paced(monkeypatch):
+    """A third-party engine written before emits_word_events and
+    word_events_paced existed still loads, speaks, and has its highlight
+    paced by the timer."""
+    from types import SimpleNamespace
+
+    from star import plugins
+    from star.settings import Settings
+    from star.tts import TTSManager
+
+    spoken = []
+
+    class PlainEngine(TTSBackend):
+        name = "plain"
+        priority = 100
+
+        def available(self):
+            return True
+
+        def speak(self, text, on_word=None, on_done=None):
+            spoken.append((text, on_word))
+
+        def stop(self):
+            pass
+
+    assert not {"emits_word_events", "word_events_paced"} & set(vars(PlainEngine))
+    entry = SimpleNamespace(name="plain", load=lambda: PlainEngine)
+    monkeypatch.setattr(
+        plugins, "entry_points",
+        lambda group: [entry] if group == plugins.BACKEND_GROUP else [],
+    )
+    assert PluginRegistry.get().backends == [PlainEngine]
+
+    settings = Settings()
+    settings._data["tts_backend"] = "plain"
+    manager = TTSManager(settings)
+    assert manager.backend_name == "plain"
+    timers = []
+    monkeypatch.setattr(manager, "_start_timer_highlight", timers.append)
+    manager.speak("One two three.", start_word_idx=0)
+    assert spoken == [("One two three.", None)]  # asked for no word events
+    assert timers == [0]  # the timer moves the highlight
+    assert manager._expect_callbacks is False
+    assert manager._paced_playback is False

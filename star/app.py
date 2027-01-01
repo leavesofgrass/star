@@ -260,7 +260,7 @@ def main() -> None:
     ap.add_argument(
         "--backend",
         default="",
-        help="TTS backend: auto|pyttsx3|eloquence|espeak|festival|piper|coqui|"
+        help="TTS backend: auto|pyttsx3|eloquence|espeak|piper|"
         "dectalk|none (any registered backend works; see --plugins list)",
     )
     ap.add_argument(

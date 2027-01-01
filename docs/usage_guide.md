@@ -199,22 +199,14 @@ languages) appear in the list marked with a ⬇ download tag.
 
 Worked example: [`docs/examples/cli/list-voices`](examples/cli/list-voices) shows every voice star can see.
 
-### Pick a speech engine (system and cloud voices)
+### Pick a speech engine
 
-Beyond the built-in engines, star can also speak with your operating system's
-own voices or with a cloud service. Change engines from **Speech ▸ Choose TTS
+star can speak with your operating system's own voices or with any other speech
+engine it finds on your computer. Change engines from **Speech ▸ Choose TTS
 Engine…** (**Ctrl+Shift+G**), or `M-x tts-backend` in the terminal UI. The
 Voice Manager (**F4**) then lists that engine's voices for filtering and
-preview.
-
-- **`elevenlabs` — cloud neural voices (opt-in).** Premium neural speech from
-  the ElevenLabs service. **Nothing is sent anywhere** until you both paste your
-  key and select a cloud voice: put your key in the **`elevenlabs_api_key`**
-  setting (edit `settings.json` — **`M-x settings`** shows its path — or set the
-  `ELEVENLABS_API_KEY` environment variable), then select the `elevenlabs`
-  engine and choose a voice. With no key the engine stays unavailable and star
-  keeps using a local engine; on any network error it silently falls back to a
-  local voice too. Cloud voices are never auto-selected.
+preview. What each engine needs is in
+[Features, TTS backends](features.md#tts-backends).
 
 ### Study what you read (spaced repetition)
 
@@ -835,7 +827,7 @@ complete.
 | `rate-down` | Decrease reading rate by 20 wpm |
 | `volume-up` | Increase TTS volume |
 | `volume-down` | Decrease TTS volume |
-| `tts-backend` | Switch TTS engine at runtime (`pyttsx3`/`eloquence`/`espeak`/`festival`/`piper`/`coqui`/`dectalk`/`elevenlabs`/`none`) |
+| `tts-backend` | Switch TTS engine at runtime (`pyttsx3`/`eloquence`/`espeak`/`piper`/`dectalk`/`none`) |
 | `highlight-granularity word\|sentence\|both` | Highlight the spoken word, the whole sentence, or both |
 | `tts-voice` | Open the interactive voice picker (same as `Ctrl+T`) |
 | `ssml-on` / `ssml-off` | Enable/disable SSML prosody markup |
@@ -1024,7 +1016,7 @@ the **Command Palette (F2)** as Tune Karaoke Highlight… / Tune Reading
 Ruler… / Tune RSVP Position….)
 
 **Speech menu** — Play/Pause, Stop, speed, Choose TTS Engine… (`Ctrl+Shift+G`;
-engines include the opt-in `elevenlabs` cloud engine — see [Pick a speech engine](#pick-a-speech-engine-system-and-cloud-voices)),
+see [Pick a speech engine](#pick-a-speech-engine)),
 Choose Voice…, **Voice Manager…** (`F4`, filter / preview / favorite / download
 voices), Speech Cursor Mode, and the Pronunciation Lexicon.
 
@@ -1068,7 +1060,7 @@ star --plain document.pdf
 `--plain` skips all UI and writes clean, stripped plain text to stdout — the same
 text the TTS engine would receive. Useful for:
 
-- **Piping** — `star --plain paper.pdf | festival --tts`
+- **Piping** — `star --plain paper.pdf | espeak-ng --stdin`
 - **Batch processing** — extract text from many files in a shell script
 - **Word counting** — `star --plain thesis.pdf | wc -w`
 - **Headless server use** — where no display is available
@@ -1091,7 +1083,7 @@ star [OPTIONS] [FILE_OR_URL]
 | `--plain` | Extract clean text to stdout; no UI |
 | `--rate RATE` | Initial TTS reading rate in wpm |
 | `--theme THEME` | Initial color theme: `dark`, `light`, `contrast`, `phosphor` |
-| `--backend BACKEND` | TTS backend: `auto`, `pyttsx3`, `eloquence`, `espeak`, `festival`, `piper`, `coqui`, `dectalk`, `none` — any registered backend works (see `--plugins list`) |
+| `--backend BACKEND` | TTS backend: `auto`, `pyttsx3`, `eloquence`, `espeak`, `piper`, `dectalk`, `none` — any registered backend works (see `--plugins list`) |
 | `--watch DIR` | Watch DIR and convert files dropped into it (headless hot-folder mode); requires `--output` |
 | `--output DIR` | Output directory for `--watch` conversions |
 | `--format FMT` | Output format for `--watch`: `markdown`, `text`, or `braille` (default: markdown) |

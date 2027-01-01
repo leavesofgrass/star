@@ -21,7 +21,7 @@ class AppleSayBackend(TTSBackend):
     installed DECtalk is still reachable by explicit selection.
 
     ``say`` does not emit per-word events, so word highlighting is driven by
-    the timer in :class:`TTSManager` (the same path used for Festival/Coqui).
+    the timer in :class:`TTSManager` (the same path used for Piper).
     """
 
     name = "applesay"

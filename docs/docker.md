@@ -98,7 +98,7 @@ Measured when the image was first built, on Saturday, October 17, 2026:
 - **Image:** `star-dev:latest`, 2.65 GB. Python 3.13.5, eSpeak NG 1.52.0, pandoc 3.1.11.1, FFmpeg 7.1.5.
 - **Suite in the container:** 1684 passed, 11 skipped, in 42 seconds, on the first attempt.
 - **Suite natively on Windows** (Python 3.13.15), for comparison: 1685 passed, 10 skipped.
-- **Skipped in the container:** six optional engines and packages not installed (Coqui, Piper, liblouis, spaCy, pygrabber, OpenCV), four WordNet tests (the corpus is not downloaded), and one test that always skips.
+- **Skipped in the container:** six optional engines and packages not installed (Coqui, which star has since dropped, Piper, liblouis, spaCy, pygrabber, OpenCV), four WordNet tests (the corpus is not downloaded), and one test that always skips.
 
 ## See also
 

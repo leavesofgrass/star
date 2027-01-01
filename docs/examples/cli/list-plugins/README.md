@@ -16,15 +16,15 @@ plugin star can see.
 
     $ star --plugins list
 
-    star 0.1.33 - registered plugins (47 total)
+    star 0.1.33 - registered plugins (44 total)
 
-    TTS backends [star.backends] (backends) - 13:
+    TTS backends [star.backends] (backends) - 10:
       [?] applesay       -> star.tts.applesay:AppleSayBackend  prio=15
       [-] eloquence      -> star.tts.eloquence:EloquenceBackend  prio=18
       [?] pyttsx3        -> star.tts.pyttsx3:Pyttsx3Backend  prio=20
       [?] qtspeech       -> star.tts.qtspeech:QtSpeechBackend  prio=35
       [?] espeak         -> star.tts.espeak:ESpeakBackend  prio=50
-      [?] elevenlabs     -> star.tts.cloud.elevenlabs:ElevenLabsBackend  prio=900
+      [?] piper          -> star.tts.piper:PiperBackend  prio=100
       ...
     Document format handlers [star.formats] (formats) - 26:
       [+] pdf            -> star.documents.handlers:PDFHandler  prio=10  .pdf

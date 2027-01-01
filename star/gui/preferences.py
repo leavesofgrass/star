@@ -534,7 +534,7 @@ class PreferencesDialog(QDialog):
             from ..plugins import PluginRegistry
             reg_names = [c.name for c in PluginRegistry.get().backends]
         except Exception:
-            reg_names = ["pyttsx3", "espeak", "festival", "piper", "coqui", "dectalk"]
+            reg_names = ["pyttsx3", "espeak", "piper", "dectalk"]
         seen: list = []
         for n in reg_names:
             if n != "silent" and n not in seen:
@@ -582,14 +582,6 @@ class PreferencesDialog(QDialog):
         )
         self.auto_play.setChecked(bool(self.settings.get("tts_auto_play", False)))
         form.addRow("", self.auto_play)
-
-        self.eleven_key = QLineEdit(str(self.settings.get("elevenlabs_api_key", "")))
-        try:  # PyQt6
-            self.eleven_key.setEchoMode(QLineEdit.EchoMode.Password)
-        except AttributeError:  # PyQt5
-            self.eleven_key.setEchoMode(QLineEdit.Password)  # type: ignore[attr-defined]
-        self.eleven_key.setToolTip(tr("Opt-in ElevenLabs cloud voice key (empty = disabled)"))
-        form.addRow(tr("ElevenLabs API key:"), self.eleven_key)
 
         self.bitrate_box = QComboBox()
         self.bitrate_box.addItems(_AUDIOBOOK_BITRATES)
@@ -912,7 +904,6 @@ class PreferencesDialog(QDialog):
         self.volume_spin.setValue(int(round(float(D["tts_volume"]) * 100)))
         self.prefer_voice.setText(str(D["tts_prefer_voice"]))
         self.auto_play.setChecked(bool(D["tts_auto_play"]))
-        self.eleven_key.setText(str(D["elevenlabs_api_key"]))
         _combo(self.bitrate_box, _AUDIOBOOK_BITRATES, "audiobook_bitrate")
         _combo(self.whisper_box, _WHISPER_MODELS, "whisper_model")
         self.transcript_ts.setChecked(bool(D["transcribe_timestamps"]))
@@ -983,7 +974,6 @@ class PreferencesDialog(QDialog):
         d["tts_volume"] = self.volume_spin.value() / 100.0
         d["tts_prefer_voice"] = self.prefer_voice.text()
         d["tts_auto_play"] = self.auto_play.isChecked()
-        d["elevenlabs_api_key"] = self.eleven_key.text()
         d["audiobook_bitrate"] = self.bitrate_box.currentText()
         d["whisper_model"] = self.whisper_box.currentText()
         d["transcribe_timestamps"] = self.transcript_ts.isChecked()

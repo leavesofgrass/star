@@ -209,7 +209,7 @@ class DocOpsMixin:
             from ..plugins import PluginRegistry
             reg_names = [c.name for c in PluginRegistry.get().backends]
         except Exception:
-            reg_names = ["pyttsx3", "espeak", "festival", "piper", "coqui", "dectalk"]
+            reg_names = ["pyttsx3", "espeak", "piper", "dectalk"]
         seen = []
         for _n in reg_names:
             if _n != "silent" and _n not in seen:
@@ -238,9 +238,6 @@ class DocOpsMixin:
             hints = {
                 "piper": "Install the piper binary and a .onnx voice model, then"
                 " set 'piper_model' in settings.json.",
-                "coqui": "Enable the Coqui voice from Tools ▸ Optional Features.",
-                "elevenlabs": "Paste your key into 'elevenlabs_api_key' in"
-                " settings to use the cloud voice.",
                 "eloquence": "Windows only (OpenEVV). On macOS the built-in"
                 " 'say' engine already offers Apple's Eloquence voices.",
             }

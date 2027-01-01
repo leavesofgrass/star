@@ -153,3 +153,26 @@ def test_import_reads_the_old_default_highlight_lead_as_0(
         "highlight_lead_words": expected,
         "tts_rate": 200,
     }
+
+
+@pytest.mark.parametrize("app_version", ["0.1.33", "9.9.9", None])
+def test_import_replaces_an_engine_star_no_longer_has(settings, app_version):
+    """Always, whatever wrote the file: the engine does not exist any more."""
+    payload = {
+        "star_profiles": 1,
+        "profiles": {
+            "gone": {"tts_backend": "elevenlabs", "tts_voice": "v1", "tts_rate": 200},
+            "kept": {"tts_backend": "piper", "tts_voice": "voice.onnx"},
+            "voice only": {"tts_voice": "kal_diphone"},
+            "automatic": {"tts_backend": "auto", "tts_voice": "kal_diphone"},
+        },
+    }
+    if app_version is not None:
+        payload["app_version"] = app_version
+    _import_profiles(settings, payload)
+    assert settings.get("profiles") == {
+        "gone": {"tts_backend": "auto", "tts_voice": "", "tts_rate": 200},
+        "kept": {"tts_backend": "piper", "tts_voice": "voice.onnx"},
+        "voice only": {"tts_voice": "kal_diphone"},
+        "automatic": {"tts_backend": "auto", "tts_voice": "kal_diphone"},
+    }

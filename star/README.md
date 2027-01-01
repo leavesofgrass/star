@@ -58,8 +58,8 @@ are in the
   **Eloquence** (the classic screen-reader voice via open-source OpenEVV on
   Windows, with exact word timing and all eight classic voices — Reed,
   Shelley, Bobby, Rod, Glen, Sandy, Grandma, Grandpa), Qt speech, eSpeak-NG,
-  Festival, **Piper** (neural, offline, free), Coqui, and DECtalk — browse and
-  preview them in the **Voice Manager** (**F4**).
+  **Piper** (neural, offline, free), and DECtalk — browse and preview them in
+  the **Voice Manager** (**F4**).
 - **Opens almost anything:** PDF (incl. OCR), Word/PowerPoint (DOCX/DOCM, PPTX,
   and the legacy binary DOC/PPT), OpenDocument (ODT/ODP and flat XML), RTF and
   Windows Write, EPUB, FictionBook, MOBI/Kindle, CHM and WinHelp help files,

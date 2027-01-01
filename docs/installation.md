@@ -99,9 +99,9 @@ Worked examples: [`docs/examples/cli/check-dependencies`](examples/cli/check-dep
 "star-reader[all]"` for the full feature set, or individual groups such as
 `star-reader[translate,vocab]`. Since 0.1.27 `[all]` **includes** the
 speech-to-text dictation stack (`[transcribe]` — faster-whisper, ~150 MB; the
-old exclusion dated from the PyTorch era, when it was over 2 GB). Only Coqui
-TTS and the spaCy NER backend (`[ner]`, which also needs a language model)
-remain separate installs — but the normal path is one click, in-app.
+old exclusion dated from the PyTorch era, when it was over 2 GB). Only the
+spaCy NER backend (`[ner]`, which also needs a language model) remains a
+separate install — but the normal path is one click, in-app.
 
 The **pure-Python wheel** behind this install is star's primary, stable
 distribution artifact.
@@ -150,11 +150,8 @@ pip install "star_reader-0.1.33-py3-none-any.whl[all]"
 > **`[all]` includes voice dictation/transcription** (`[transcribe]` —
 > faster-whisper, ~150 MB, no PyTorch) since 0.1.27; the old exclusion dated
 > from the openai-whisper/PyTorch era, when the stack was over 2 GB. Only
-> Coqui neural TTS stays a separate, explicit install:
->
-> ```bash
-> pip install TTS                          # Coqui neural TTS
-> ```
+> `[ner]` (spaCy, which also needs a language model) stays a separate,
+> explicit install.
 
 The wheel then exposes a `star` console command and `python -m star`:
 
@@ -262,10 +259,6 @@ What the fat zipapp does and does not remove:
 | `feedparser` | RSS / Atom feed reading (**File ▸ Open Feed**) | `pip install feedparser` |
 | `wordfreq` | Difficult-word overlay (**View ▸ Reading Aids ▸ Highlight Difficult Words**) | `pip install wordfreq` |
 | `pyphen` | Syllable splitting (**View ▸ Reading Aids ▸ Syllable Splitting**); pure-Python, offline | `pip install pyphen` |
-
-> **The cloud engine needs no extra at all.** The `elevenlabs` cloud engine uses
-> only the standard library (paste a key to enable) — it has no optional-
-> dependency group.
 
 ## External Binary Dependencies
 

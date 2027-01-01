@@ -98,8 +98,8 @@ except ImportError:
 # ----------------------------------------------------------------------------
 # Lazy optional-dependency detection.
 # ----------------------------------------------------------------------------
-# Heavy optional packages (Whisper -> PyTorch, Coqui's ML stack, wordfreq's
-# frequency data, sounddevice, …) used to be imported eagerly at module load.
+# Heavy optional packages (Whisper -> PyTorch, wordfreq's frequency data,
+# sounddevice, …) used to be imported eagerly at module load.
 # Because every star module does ``from ._runtime import *``, that meant *every*
 # launch paid the multi-second cost of importing them even when the feature was
 # never used.  We now detect availability cheaply with importlib.util.find_spec
@@ -364,18 +364,6 @@ def _load_pyttsx3():
 
     return pyttsx3
 
-
-# --- TTS: Coqui TTS (neural) -------------------------------------------------
-# Coqui pulls in a large ML stack, so it is detected via find_spec and imported
-# lazily by _load_coqui() only when the Coqui backend is actually selected.
-_COQUI = _module_available("TTS")
-
-
-def _load_coqui():
-    """Import and return the Coqui ``TTS`` class (deferred from startup)."""
-    from TTS.api import TTS  # type: ignore[import]
-
-    return TTS
 
 # --- TTS: Piper (neural, local, offline) -------------------------------------
 # Piper ships as a standalone binary that reads text on stdin and writes a WAV

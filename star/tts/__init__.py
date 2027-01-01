@@ -11,8 +11,6 @@ from ..formats import Exporter  # noqa: F401
 
 from .base import TTSBackend
 from .silent import SilentBackend
-from .festival import FestivalBackend
-from .coqui import CoquiBackend
 from .piper import PiperBackend, _piper_voice_dirs
 from . import piper_models
 from .pyttsx3 import Pyttsx3Backend
@@ -39,7 +37,7 @@ from .exporters import WAVExporter, M4BExporter
 # name from ``star.tts``.
 __all__ = [
     "TTSBackend", "TTSManager", "WAVExporter", "M4BExporter",
-    "SilentBackend", "FestivalBackend", "CoquiBackend", "PiperBackend",
+    "SilentBackend", "PiperBackend",
     "Pyttsx3Backend", "ESpeakBackend", "ESpeakLibBackend",
     "DECtalkDLLBackend", "DECtalkBackend", "AppleSayBackend",
     "_SCReader", "_piper_voice_dirs", "piper_models",

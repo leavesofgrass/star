@@ -457,3 +457,24 @@ def test_highlight_lead_starts_at_0(window):
     assert _dialog(window).lead_spin.value() == 0
     del window.settings._data["highlight_lead_words"]
     assert _dialog(window).lead_spin.value() == 0
+
+
+@pytest.mark.parametrize("registry_works", [True, False])
+def test_preferences_offer_no_removed_engine_and_no_key(
+    window, monkeypatch, registry_works
+):
+    """Neither the engine list (from the registry, or its fixed fallback) nor
+    the saved settings bring back an engine or a key that left star."""
+    from star.plugins import PluginRegistry
+
+    if not registry_works:
+        def broken(_cls):
+            raise RuntimeError("no registry")
+
+        monkeypatch.setattr(PluginRegistry, "get", classmethod(broken))
+    dlg = _dialog(window)
+    offered = {dlg.engine_box.itemText(i) for i in range(dlg.engine_box.count())}
+    assert {"auto", "none", "espeak", "piper"} <= offered
+    assert not {"festival", "coqui", "elevenlabs"} & offered
+    dlg._write_settings()
+    assert "elevenlabs_api_key" not in window.settings._data

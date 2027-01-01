@@ -15,7 +15,7 @@ and what each missing piece unlocks — a zero-setup health check for your insta
 
     $ star --deps
 
-    star 0.1.33 - optional dependency status (34/38 available)
+    star 0.1.33 - optional dependency status (34/37 available)
 
     Documents:
       [+] PDF text extraction - Open and read PDF files
@@ -24,8 +24,8 @@ and what each missing piece unlocks — a zero-setup health check for your insta
       ...
     Speech:
       [+] pyttsx3 (system TTS) - Cross-platform system voices (SAPI5 / NSSpeech / eSpeak)
-      [-] Coqui TTS (neural) - Coqui neural text-to-speech
-            install: pip install TTS
+      [-] Piper (neural, offline) - Piper neural offline voices
+            install: Install the piper binary on PATH and download a voice model
       [+] Whisper (speech-to-text) - Voice dictation and audio transcription
     ...
 
