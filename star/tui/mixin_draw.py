@@ -3,6 +3,8 @@
 Methods of StarApp, split out of the former monolithic star/tui.py.
 Mixed into StarApp in app.py; calls other groups via ``self``.
 """
+import bisect
+
 from .._runtime import *  # noqa: F401,F403
 from ..i18n import tr
 from ._screen import _addstr, _fillrow
@@ -158,8 +160,9 @@ class DrawMixin:
         word_attr = hl_attr | curses.A_BOLD | curses.A_UNDERLINE
         sent_cols: Dict[int, Tuple[int, int]] = {}
         if hl_wp is not None:
+            # Taken once: a thread may be replacing the map after a resize.
             ss = self._sentence_starts
-            si = self._find_sentence_idx(self._highlight_word)
+            si = max(0, bisect.bisect_right(ss, self._highlight_word) - 1)
             end = ss[si + 1] if si + 1 < len(ss) else None
             for wp in self.doc.word_map[ss[si]:end]:
                 cs2, ce2 = wp.disp_col, wp.disp_col + wp.tts_len
