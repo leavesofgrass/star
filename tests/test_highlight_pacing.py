@@ -326,6 +326,87 @@ def test_timer_waits_at_the_end_while_word_events_lag(mgr):
 
 
 # ---------------------------------------------------------------------------
+# The speech service's pacer: the same rules, with the time passed in
+# ---------------------------------------------------------------------------
+
+
+def _pacer(count=20, *, waits=True, live=True, ahead=1):
+    from star.tts.manager._pacer import WordPacer
+
+    return WordPacer(
+        count, 0.0, waits_for_event=waits, events_live=live, max_ahead=ahead
+    )
+
+
+def _run(pacer, until, interval=0.25):
+    """Run every timer step due by *until*; return the (time, word) shown."""
+    shown = []
+    while pacer.next_at is not None and pacer.next_at <= until:
+        at = pacer.next_at
+        if pacer.tick(interval):
+            shown.append((at, pacer.shown))
+    return shown
+
+
+def test_pacer_shows_the_first_word_at_once_without_events():
+    pacer = _pacer(3, waits=False)
+    assert _run(pacer, 60) == [(0.0, 0), (0.25, 1), (0.5, 2)]
+    assert pacer.next_at is None  # it ends with the words
+
+
+def test_pacer_gives_the_first_event_three_quarters_of_a_second():
+    assert _run(_pacer(), 0.74) == []
+    assert _run(_pacer(), 0.75) == [(0.75, 0)]
+
+
+def test_pacer_follows_events_then_holds_then_runs_free():
+    pacer = _pacer()
+    assert pacer.confirm(4, 1.0, 0.25)
+    assert _run(pacer, 2.4) == []  # the event is fresh: stay on its word
+    assert _run(pacer, 6.9) == [(2.5, 5)]  # one word ahead, and hold
+    assert [word for _at, word in _run(pacer, 7.5)] == [6, 7, 8]  # no more events
+    assert pacer.confirm(6, 7.6, 0.25)
+    assert pacer.shown == 6  # an event is the truth, even backwards
+    assert not pacer.confirm(3, 7.7, 0.25)  # but never an older event
+
+
+def test_pacer_runs_free_after_an_engines_only_event():
+    """Some SAPI voices report the start of each passage and nothing more."""
+    pacer = _pacer(live=False)
+    pacer.confirm(0, 0.5, 0.25)
+    assert _run(pacer, 1.0) == [(0.75, 1), (1.0, 2)]
+
+
+def test_pacer_stands_still_while_paused():
+    pacer = _pacer(waits=False)
+    _run(pacer, 0.3)
+    pacer.shift(10.0)
+    assert _run(pacer, 10.4) == []
+    assert _run(pacer, 10.5) == [(10.5, 2)]
+
+
+def test_word_interval_has_a_floor():
+    from star.tts.manager._pacer import word_interval
+
+    assert word_interval(240, 1.0) == 0.25
+    assert word_interval(240, 0.5) == 0.5
+    assert word_interval(0, 0.0) == 60.0
+
+
+def test_word_at_takes_the_first_word_the_event_touches():
+    from star.tts.manager._pacer import word_at
+    from star.ttstext.narration import spoken_words
+
+    text = 'He said "Hello" twice.'
+    words = spoken_words(text)
+    assert [text[a:b] for a, b in words] == ["He", "said", "Hello", "twice"]
+    assert word_at(words, text.index('"'), 7) == 2
+    assert word_at(words, 2, 0) == 0  # one past "He": still "He"
+    assert word_at(words, 40, 3) == -1
+    assert word_at((), 0, 1) == -1
+
+
+# ---------------------------------------------------------------------------
 # The docs say what the code does
 # ---------------------------------------------------------------------------
 
