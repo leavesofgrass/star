@@ -4,8 +4,8 @@
 planner gives it the document up to a point a few minutes ahead, and the next
 part only when the reading gets near.
 
-With blocks it gives all the text at once: ``plan`` drops every block when one
-lies past the end of its text.
+``plan`` drops every block when one lies past the end of its text, so each part
+gets only the blocks that end inside it.
 """
 from __future__ import annotations
 
@@ -26,8 +26,9 @@ PART_CHARS = 4000
 class Planner:
     """The utterances of *text* from *start* on, in parts.
 
-    *blocks* says where headings and the like are.  The planner hands it on and
-    does not look inside.
+    *blocks* says where headings and the like are.  The planner reads where each
+    one ends, and nothing else.  A block that the end of a part cuts in two is
+    left out of that part.
     """
 
     def __init__(
@@ -68,14 +69,15 @@ class Planner:
         return []
 
     def _plan(self, text: str) -> Plan:
-        if self._blocks:
-            return narration.plan(text, self._next, self._settings, self._blocks)
+        blocks = [block for block in self._blocks if block.end <= len(text)]
+        if blocks:
+            return narration.plan(text, self._next, self._settings, blocks)
         return narration.plan(text, self._next, self._settings)
 
     def _part_end(self, size: int) -> int:
         """Return where the next part ends: a blank line, a line end or a space."""
         text, low = self._text, self._next + size
-        if self._blocks or low >= len(text):
+        if low >= len(text):
             return len(text)
         for mark in ("\n\n", "\n", " "):
             at = text.find(mark, low, low + size)

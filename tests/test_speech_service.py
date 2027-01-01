@@ -7,6 +7,7 @@ and nothing is played.
 import contextlib
 import threading
 import wave
+from types import SimpleNamespace
 
 import pytest
 
@@ -632,22 +633,38 @@ def test_a_long_text_is_planned_in_parts_that_join(monkeypatch):
     assert sum(parts, []) == whole
 
 
-def test_blocks_go_to_every_plan_unchanged(monkeypatch):
+def test_each_part_is_planned_with_the_blocks_that_end_in_it(monkeypatch):
     calls = []
     real = narration.plan
 
     def plan(text, start, settings, *rest):
-        calls.append((text, rest))
+        calls.append((text, *rest))
         return real(text, start, settings)
 
     monkeypatch.setattr(_planner.narration, "plan", plan)
-    text = "A few words here. " * 600
-    Planner(text, 0, Settings()).more()
-    assert calls[0][1] == () and len(calls[0][0]) < len(text)
-    calls.clear()
-    blocks = (object(),)
-    Planner(text, 0, Settings(), blocks).more()
-    assert calls == [(text, (blocks,))]  # the whole text, or plan() drops them
+    text = "A heading\n\n" + "A few words here. " * 300 + "\n\nAnother heading\n\nThe end."
+    second = text.index("Another")
+    blocks = (
+        SimpleNamespace(start=0, end=9),
+        SimpleNamespace(start=second, end=second + 15),
+    )
+    planner = Planner(text, 0, Settings(), blocks)
+    while planner.more():
+        pass
+    first_part, *_, last_part = calls
+    assert len(first_part[0]) <= second and list(first_part[1]) == [blocks[0]]
+    assert last_part[0] == text and list(last_part[1]) == list(blocks)
+
+
+def test_plan_gets_three_arguments_when_there_are_no_blocks(monkeypatch):
+    plans = []
+    real = narration.plan
+    monkeypatch.setattr(
+        _planner.narration, "plan", lambda *args: plans.append(args) or real(*args)
+    )
+    Planner(DOC, 0, Settings()).more()
+    Planner(DOC, 0, Settings(), [SimpleNamespace(start=0, end=len(DOC) + 1)]).more()
+    assert [len(args) for args in plans] == [3, 3]
 
 
 # The thread --------------------------------------------------------------------
