@@ -21,6 +21,7 @@ import os
 import time
 
 import pytest
+from fake_speech import FakeSpeech
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("STAR_NO_AUTOINSTALL", "1")
@@ -57,7 +58,7 @@ def window(qtbot):
 
     We wait for the async welcome load *and* its background word-map build so
     navigation methods (which depend on word_map / _qt_word_map) operate on real
-    data.  The TTS manager is stubbed so no engine runs during navigation.
+    data.  The speech service is stubbed so no engine runs during navigation.
     """
     _load_fonts()
     from star.gui.main_window import StarWindow
@@ -66,36 +67,8 @@ def window(qtbot):
     win = StarWindow(Settings())
     qtbot.addWidget(win)
 
-    # Neutralise the real TTS engine: record intent, never touch audio.
-    class _StubTTS:
-        def __init__(self, real):
-            self._real = real
-            self.speaking = False
-            self.last_cb_word_idx = -1
-            self.current_word_idx = -1
-            self.speak_calls = []
-            self.stop_calls = 0
-
-        def speak(self, *a, **k):
-            self.speak_calls.append((a, k))
-
-        def stop(self):
-            self.stop_calls += 1
-            self.speaking = False
-
-        def set_rate(self, *_a):
-            pass
-
-        def set_word_map(self, *_a):
-            pass
-
-        def set_on_highlight(self, *_a):
-            pass
-
-        def __getattr__(self, name):
-            return getattr(self._real, name)
-
-    win.tts_manager = _StubTTS(win.tts_manager)
+    # A stand-in for the speech service records intent and never touches audio.
+    win.speech = FakeSpeech()
 
     # Wait for the welcome document AND its word map (built on a bg thread).
     _pump_until(
@@ -127,36 +100,22 @@ def test_welcome_document_populates_window_state(window):
 
 
 def test_playback_toggle_starts_and_pauses(window):
-    """Space (via _tts_toggle) starts speech, then pauses saving the word."""
-    stub = window.tts_manager
+    """Space (via _tts_toggle) starts a reading, pauses it, and goes on."""
+    speech = window.speech
     # First toggle from stopped → play from the beginning.
     window._tts_toggle()
-    assert stub.speak_calls, "toggling from stopped should call speak()"
-
-    # Simulate the engine now speaking at word 5, then toggle → pause.
-    stub.speaking = True
-    stub.current_word_idx = 5
     window._tts_toggle()
-    assert window._tts_paused_at_word == 5
-    assert stub.stop_calls >= 1
-
-    # Toggle again → resume from the saved word (a fresh speak call).
-    before = len(stub.speak_calls)
     window._tts_toggle()
-    assert len(stub.speak_calls) == before + 1
-    assert window._tts_paused_at_word == -1
+    assert [call[0] for call in speech.calls] == ["read", "pause", "resume"]
+    assert speech.calls[0] == ("read", window.doc.word_map[0].tts_offset)
 
 
 def test_play_from_word_sets_session_and_speaks(window):
-    """_tts_play_from_word bumps the highlight session and issues one speak."""
-    stub = window.tts_manager
-    sess_before = window._hl_session
+    """_tts_play_from_word asks for one reading, and keeps its number."""
     window._tts_play_from_word(3)
-    assert window._hl_session == sess_before + 1
-    assert stub.speak_calls
-    # The start word index is threaded through to the engine.
-    _args, kwargs = stub.speak_calls[-1]
-    assert kwargs.get("start_word_idx") == 3
+    assert window.speech.calls == [("read", window.doc.word_map[3].tts_offset)]
+    assert window._hl_session == 1
+
 
 
 # ── navigation moves the reading cursor ──────────────────────────────────────

@@ -20,6 +20,7 @@ import os
 import time
 
 import pytest
+from fake_speech import FakeSpeech
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("STAR_NO_AUTOINSTALL", "1")
@@ -49,35 +50,6 @@ def _pump_until(qtbot, window, ready, timeout=8.0):
     return ready(window)
 
 
-class _StubTTS:
-    """Neutral TTS manager: records calls, drives no audio engine."""
-
-    def __init__(self, real):
-        self._real = real
-        self.speaking = False
-        self.last_cb_word_idx = -1
-        self.current_word_idx = -1
-        self.speak_calls = []
-
-    def speak(self, *a, **k):
-        self.speak_calls.append((a, k))
-
-    def stop(self):
-        self.speaking = False
-
-    def set_rate(self, *_a):
-        pass
-
-    def set_word_map(self, *_a):
-        pass
-
-    def set_on_highlight(self, *_a):
-        pass
-
-    def __getattr__(self, name):
-        return getattr(self._real, name)
-
-
 @pytest.fixture
 def window(qtbot):
     _load_fonts()
@@ -86,7 +58,7 @@ def window(qtbot):
 
     win = StarWindow(Settings())
     qtbot.addWidget(win)
-    win.tts_manager = _StubTTS(win.tts_manager)
+    win.speech = FakeSpeech()
     _pump_until(
         qtbot,
         win,

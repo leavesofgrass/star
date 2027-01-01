@@ -20,7 +20,8 @@ from ..stats import (
     ReadingStats,
 )
 from ..themes import BUILT_IN_PALETTES, _load_css_themes, _seed_default_css_themes
-from ..tts import TTSManager, _SCReader
+from ..tts import TTSManager
+from ..tts.manager import SpeechService
 from ._qtcompat import (
     _LEFT_DOCK,
     _QUEUED,
@@ -352,25 +353,23 @@ class StarWindow(AidDialogsMixin, ChromeMixin, CommandsMixin, TocMixin, Highligh
 
     Word-level highlight pipeline
     ─────────────────────────────
-    1. TTSManager calls its _on_highlight callback with a word index.
-    2. That callback emits _word_signal(idx) — a pyqtSignal — from
-       whatever thread the TTS engine is running on.
-    3. Because the signal is connected with QueuedConnection, Qt
-       marshals the call to the GUI thread automatically.
+    1. The speech service (self.speech) has news, and calls _pass_on_news
+       on its own thread.
+    2. That emits _news_signal.  The signal is connected with
+       QueuedConnection, so Qt marshals the call to the GUI thread.
+    3. _take_speech_news() empties the news there, and finds the word of
+       each position in the document's word map.
     4. _apply_word_highlight() runs on the GUI thread, uses
        QTextEdit.setExtraSelections() to paint the highlight
        without touching the document's undo history or content,
        and calls ensureCursorVisible() to auto-scroll.
+
+    Only the speech service starts and stops speech.
     """
 
-    # Emitted from the TTS/timer thread; delivered to the GUI thread.
-    # Carries (word_idx, session) — the session integer lets
-    # _apply_word_highlight discard stale queued emissions that were
-    # posted by a timer that has since been superseded by a new speak()
-    # call.  Without the session stamp, a queued signal for word 0 from
-    # the previous utterance scrolls the viewport back to the start of
-    # the document immediately after the ToC navigation scroll.
-    _word_signal = pyqtSignal(int, int)  # (word_idx, hl_session)
+    # Emitted from the speech thread; delivered to the GUI thread.
+    _news_signal = pyqtSignal()
+    _call_signal = pyqtSignal(object)  # a function the GUI thread is to run
     # Emitted from the document-load thread to trigger _on_doc_loaded on
     # the GUI thread.  QMetaObject.invokeMethod with a plain Python method
     # name is unreliable on Windows (requires @pyqtSlot registration);
@@ -450,15 +449,17 @@ class StarWindow(AidDialogsMixin, ChromeMixin, CommandsMixin, TocMixin, Highligh
         self._apply_layout_direction()
         self.doc: Optional[Document] = None
         self.tts_manager = TTSManager(settings)
+        # Starts and stops all speech in this window.
+        self.speech = SpeechService(
+            self.tts_manager,
+            on_news=self._pass_on_news,
+            call_on_ui=self._call_on_ui,
+        )
         # Active hot-folder watcher (File ▸ Watch Folder), or None.
         self._watcher = None
         # Reading statistics & progress tracker, driven by a 1-second
         # QTimer poll set up after _setup_ui.
         self.stats = ReadingStats(settings)
-
-        # Word index saved when the user pauses speech (Space).  -1 means no
-        # saved position; used by _tts_toggle to resume from the exact word.
-        self._tts_paused_at_word: int = -1
 
         # Maps TTS word index → absolute character offset in the Qt document.
         # Built asynchronously after each document load.  When pagination is
@@ -478,7 +479,7 @@ class StarWindow(AidDialogsMixin, ChromeMixin, CommandsMixin, TocMixin, Highligh
         # background build's precise pagination decision.
         self._page_provisional: bool = False
 
-        # Document-load generation counter (mirrors _hl_session for TTS).
+        # Document-load generation counter.
         # Every document replacement — a background file load OR a synchronous
         # New / translation / transcription / recovery doc — bumps this; a
         # background load tags its result with the value it was launched under.
@@ -522,12 +523,6 @@ class StarWindow(AidDialogsMixin, ChromeMixin, CommandsMixin, TocMixin, Highligh
         # setting, the menu, and reality always agree.
         self.settings._data["qt_rsvp_mode"] = False
 
-        # Session counter — incremented by every new speak() invocation.
-        # The timer thread closes over the session value at speak() time;
-        # _apply_word_highlight drops any delivery whose session no longer
-        # matches, preventing stale queued signals from scrolling the view.
-        self._hl_session: int = 0
-
         # CSS theme registry — must be populated before _setup_ui() because
         # _setup_ui calls _apply_qt_theme → _effective_palette → _css_themes.
         # Seed default files first (no-op if they already exist), then load.
@@ -541,11 +536,9 @@ class StarWindow(AidDialogsMixin, ChromeMixin, CommandsMixin, TocMixin, Highligh
 
         self._setup_ui()
 
-        # Wire the TTS highlight callback → signal (thread-safe delivery).
-        self._word_signal.connect(self._apply_word_highlight, _QUEUED)
-        # Seed the initial callback (session 0).  _new_hl_session() replaces
-        # this at the start of every new speak() call.
-        self._refresh_hl_callback()
+        # Wire the speech service's news → GUI thread.
+        self._news_signal.connect(self._take_speech_news, _QUEUED)
+        self._call_signal.connect(self._run_call, _QUEUED)
 
         # Wire the doc-loaded callback → signal (thread-safe delivery).  The
         # async slot applies the freshness gate (drop a superseded background
@@ -626,9 +619,6 @@ class StarWindow(AidDialogsMixin, ChromeMixin, CommandsMixin, TocMixin, Highligh
         # line-by-line with TTS, Esc / Enter exits.
         self._qt_sc_mode: bool = False
         self._qt_sc_block: int = 0  # current QTextBlock index
-        # Persistent SAPI5 engine for SC line reading — same role as
-        # _SCReader in the TUI.  None when not in SC mode.
-        self._qt_sc_reader: Optional[_SCReader] = None
 
         # Sentence map: list of word-map indices at which each sentence
         # begins.  Built asynchronously alongside the word map.
@@ -1214,9 +1204,7 @@ class StarWindow(AidDialogsMixin, ChromeMixin, CommandsMixin, TocMixin, Highligh
             self.stats.flush()
         except Exception:
             pass
-        if self._qt_sc_reader is not None:
-            self._qt_sc_reader.close()
-            self._qt_sc_reader = None
+        self.speech.close()
         # Release the microphone if voice typing is still recording on close.
         _vt_rec = getattr(self, "_qt_vt_recorder", None)
         if _vt_rec is not None:
@@ -1233,9 +1221,9 @@ class StarWindow(AidDialogsMixin, ChromeMixin, CommandsMixin, TocMixin, Highligh
             except Exception:
                 pass
             self._watcher = None
-        # shutdown (not stop): severs the highlight/done callbacks and joins
-        # the manager's timer + speech threads, so neither can fire into this
-        # window once teardown starts destroying the C++ object.  Test fakes
+        # The speech service is closed already.  shutdown (not stop) also joins
+        # the engine's own thread, so it cannot fire into this window once
+        # teardown starts destroying the C++ object.  Test fakes
         # and third-party managers may only implement stop().
         getattr(self.tts_manager, "shutdown", self.tts_manager.stop)()
         # Disconnect + hide the reading-ruler overlay so its caret-tracking slot

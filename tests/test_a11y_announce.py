@@ -100,23 +100,13 @@ def test_announce_called_on_playback_transitions(window, monkeypatch):
     calls = []
     monkeypatch.setattr(mp, "announce", lambda w, t: calls.append(t))
 
-    # A minimal loaded document so _tts_play has something to speak.  We stub
-    # the TTS manager so no real audio backend is required.
-    class _FakeTTS:
-        speaking = False
-        current_word_idx = -1
-        last_cb_word_idx = -1  # pause prefers the engine-confirmed word
+    # A minimal loaded document so _tts_play has something to speak, and a
+    # stand-in for the speech service, so that nothing does.
+    from fake_speech import FakeSpeech
 
-        def stop(self):
-            self.speaking = False
+    from star.tts.status import PAUSED
 
-        def speak(self, *a, **k):
-            self.speaking = True
-
-        def set_on_highlight(self, cb):
-            pass
-
-    window.tts_manager = _FakeTTS()
+    window.speech = FakeSpeech()
 
     class _Doc:
         plain_text = "Hello there world."
@@ -129,12 +119,12 @@ def test_announce_called_on_playback_transitions(window, monkeypatch):
     assert calls, "start of playback did not announce"
     assert any("Play" in c or c for c in calls)
 
-    # Pause: _tts_toggle while speaking should announce a distinct "Paused".
+    # Pause: a distinct "Paused", once the speech service says it is so.
     calls.clear()
-    window.tts_manager.speaking = True
-    window.tts_manager.current_word_idx = 2
     window._tts_toggle()
-    assert calls, "pause did not announce"
+    window.speech.tell(PAUSED)
+    window._take_speech_news()
+    assert calls == ["Paused"]
 
     # Stop announces too.
     calls.clear()

@@ -227,14 +227,11 @@ class TranscriptionMixin:
         # Pause the reading voice BEFORE the mic opens: star's natural flow is
         # "hear something important → dictate", and on a laptop the mic sits
         # next to the speakers — Whisper would transcribe star's own voice
-        # into the note.  This mirrors the pause half of _tts_toggle (word
-        # saved, position stored), so Space resumes exactly where the reading
-        # stopped once the note is done.
-        if self.tts_manager.speaking:
-            saved = self.tts_manager.current_word_idx
-            self._tts_stop(announce_state=False)
-            if saved >= 0:
-                self._tts_paused_at_word = saved
+        # into the note.  Space resumes exactly where the reading stopped once
+        # the note is done.
+        if self._reading:
+            self._qt_save_reading_position()
+        if self._hush():
             msg = tr("Reading paused while you dictate")
             self.statusBar().showMessage(msg)
             announce(self.editor, msg)
@@ -420,7 +417,7 @@ class TranscriptionMixin:
             cur.setPosition(len(self.editor.toPlainText()))
             self.editor.setTextCursor(cur)
         # Pause the reading voice so the mic doesn't capture star speaking.
-        if self.tts_manager.speaking:
+        if self._reading or self._paused or self._said:
             self._tts_stop(announce_state=False)
         try:
             self._qt_vt_recorder = StreamRecorder()

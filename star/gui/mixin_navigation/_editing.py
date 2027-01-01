@@ -159,7 +159,7 @@ class EditNavMixin:
         if not self.doc:
             self.statusBar().showMessage("No document to edit")
             return
-        self.tts_manager.stop()
+        self._stop_speech()
         self.editor.setReadOnly(False)
         self.editor.setCursorWidth(2)  # visible text cursor
         # Show raw Markdown so the user edits the source, not HTML.
@@ -502,6 +502,7 @@ class EditNavMixin:
                 return
             try:
                 plain = doc_ref.plain_text or ""
+                self._find_speech_blocks(doc_ref)
                 flat = qt_plain.splitlines()
                 doc_ref.word_map = _build_word_map(plain, flat)
                 if getattr(self, "_closing", False):

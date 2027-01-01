@@ -659,6 +659,9 @@ class PreferencesDialog(QDialog):
         self.theme_box.addItems(theme_names)
         curt = str(self.settings.get("theme", "galaxy"))
         self._orig_theme = curt  # to detect a deliberate change on apply
+        # A reading is started again only for a rate or volume that changed.
+        self._orig_rate = int(self.settings.get("tts_rate", 265))
+        self._orig_volume = float(self.settings.get("tts_volume", 1.0))
         self.theme_box.setCurrentIndex(
             theme_names.index(curt) if curt in theme_names else 0
         )
@@ -1086,24 +1089,35 @@ class PreferencesDialog(QDialog):
         # TTS engine — skip "auto" and unchanged; map "none"→"silent" like
         # _qt_pick_backend.  The stored value was already normalised in
         # _write_settings, so compare against the manager's active backend name.
+        voice_changed = False
         try:
             target = str(self.settings.get("tts_backend", "auto"))
             if target != "auto":
                 active = getattr(win.tts_manager, "backend_name", None)
                 if active != target:
                     win.tts_manager.change_backend(target)
+                    voice_changed = True
         except Exception:
             pass
 
         # Speech rate / volume.
         try:
-            win.tts_manager.set_rate(int(self.settings.get("tts_rate", 265)))
+            rate = int(self.settings.get("tts_rate", 265))
+            if rate != self._orig_rate:
+                win.speech.set_rate(rate)
+                self._orig_rate = rate
         except Exception:
             pass
         try:
-            win.tts_manager.set_volume(float(self.settings.get("tts_volume", 1.0)))
+            volume = float(self.settings.get("tts_volume", 1.0))
+            if volume != self._orig_volume:
+                win.tts_manager.set_volume(volume)
+                self._orig_volume = volume
+                voice_changed = True
         except Exception:
             pass
+        if voice_changed:
+            win._read_with_new_voice()
 
         # Difficult-word overlay repaint (picks up any highlight changes).
         try:
