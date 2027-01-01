@@ -16,7 +16,7 @@ plugin star can see.
 
     $ star --plugins list
 
-    star 0.1.33 - registered plugins (44 total)
+    star 0.1.34 - registered plugins (44 total)
 
     TTS backends [star.backends] (backends) - 10:
       [?] applesay       -> star.tts.applesay:AppleSayBackend  prio=15

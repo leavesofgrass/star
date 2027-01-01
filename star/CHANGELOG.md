@@ -8,6 +8,92 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+These are the changes for 0.1.34. The window and the terminal app now read
+through one new speech core, and the highlight paints the word being heard.
+
+### ✨ Added
+
+- **Headings, lists and code are announced.** star says "heading level 2",
+  "list with 3 items" and the number of each numbered item as it reaches
+  them. It says "code block" when reading code aloud is on.
+- **Three pause settings.** `pause_heading_ms` (400), `pause_paragraph_ms`
+  (300) and `pause_list_item_ms` (150) set the silence after a heading, a
+  paragraph and a list item. The numbers are milliseconds at 265 words per
+  minute, and faster speech shortens them. `0` turns a pause off. They are in
+  the settings file only, for now.
+- **Tables say which column is empty.** An empty cell is read as "blank" under
+  its own column, and a column with no header is read as "column 1".
+- **Footnote markers are read as "footnote 1".** The marker used to be read as
+  its bare symbols.
+- **A failed voice no longer ends the reading.** When an engine fails or goes
+  quiet, star starts it again from the last word. If that does not help, the
+  next engine reads on, and star says so ("eloquence failed, using pyttsx3").
+- **star says when it has no voice.** If automatic selection finds no speech
+  engine, the status line says "No speech engine found, reading silently". If
+  the voice you saved is not there, star says "Saved voice missing, using the
+  default".
+- **Settings files carry a version.** star upgrades an older file once and
+  saves it. An upgrade never overwrites a damaged file, and a damaged file no
+  longer stops star from starting. Choosing Georgia as the reading font again
+  is now kept.
+- **Plugin engines can say more about themselves.** The plugin guide explains
+  `emits_word_events`, `word_events_paced`, `can_pause`, `live_rate`,
+  `effective_wpm()` and `last_error`, with an example.
+
+### 🔧 Changed
+
+- **Festival, Coqui and the ElevenLabs cloud voice are gone.** If you had
+  chosen one, star switches to automatic selection, clears the voice saved
+  with it, and says so once at startup ("Engine now automatic, Festival is
+  gone."). Profiles are updated the same way. A saved ElevenLabs key is taken
+  out of your settings file. If Festival was your only engine, install
+  another, such as eSpeak NG.
+- **The highlight paints the word being heard.** It used to run one word ahead
+  by default. A saved lead of 1 becomes 0, once, in profiles too. To get one
+  word ahead back, set the highlight lead to 1 in Preferences, or set
+  `highlight_lead_words` to 1. The terminal app now honors that setting too.
+- **The highlight no longer depends on color alone.** In both interfaces the
+  word is bold and its sentence underlined, as well as colored. In the window,
+  bold shows as a thin outline on the letters.
+- **The highlight keeps to the voice's real speed.** Where an engine does not
+  report its words, star measures how fast the voice really speaks and times
+  the highlight by that, not by the rate setting. If you changed
+  `highlight_speed` to correct drift, try setting it back to `1.0`. Qt speech
+  no longer loses its place after an emoji.
+- **Times, versions and abbreviations are read differently.** "15:30" is
+  "fifteen thirty" (it was "three thirty PM"), and "v1.2.3" is "v 1 dot 2 dot
+  3". An abbreviation is expanded only where it is one: "I said no." stays as
+  it is, and "No. 5" is "Number 5". PMID, DOI, ISBN, ZIP and phone numbers are
+  read digit by digit.
+- **The window follows your speech rules.** Pronunciations, abbreviations,
+  numbers and math are now spoken by the same rules in the window as in the
+  terminal app. The window used to hand the engine the text as written.
+- **Front matter is not read aloud.** Reading starts at the document itself.
+- **The terminal app says "Paused" and "Resumed".** The window says "Resumed"
+  as well, and no longer says "Playing" on every skip.
+- **Resume goes on from the last word heard.** It repeats at most one word and
+  skips none. If you move the cursor while paused, reading goes on from there.
+- **Changes take effect during a reading.** A new voice, engine or volume
+  starts at once and repeats the current word. A new rate starts at once with
+  an engine that reports its words, and at the next sentence with the others.
+- **A heading jump while reading reads from that heading.** In the terminal
+  app, a jump by heading or paragraph used to scroll there and then go on
+  reading at the caret.
+- **SSML no longer changes speech in the terminal app.** star now reads plain
+  text there, as the window always has, so `use_ssml` has no effect for now.
+  Use the three pause settings instead.
+
+### 📝 Known limits
+
+- Exports still speak front matter. They also still read table values under
+  the wrong column when a cell is empty.
+- Structure announcements cannot be turned off yet.
+- The highlight in tables is not word-exact.
+
+---
+
 ## [0.1.33] 2026-10-17
 
 ### ✨ Added
