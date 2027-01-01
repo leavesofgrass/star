@@ -226,6 +226,22 @@ def test_speak_emits_word_offsets_and_done(mock_backend, qapp):
 
 
 @requires_mock
+def test_word_offsets_count_characters_not_utf16_units(mock_backend, qapp):
+    """Qt counts an emoji as two units; star counts it as one character."""
+    text = "Hi " + chr(0x1F600) + " there, Ada"
+    words, done = [], []
+    mock_backend.speak(
+        text,
+        on_word=lambda start, length: words.append(text[start:start + length]),
+        on_done=lambda: done.append(True),
+    )
+    assert _pump(qapp, lambda: bool(done)), "on_done never fired"
+    assert words[0] == "Hi"
+    assert words[-1] == "Ada"
+    assert "there" in words[-2]
+
+
+@requires_mock
 def test_stop_suppresses_pending_on_done(mock_backend, qapp):
     done = []
     mock_backend.speak("Hello world foo", on_done=lambda: done.append(True))

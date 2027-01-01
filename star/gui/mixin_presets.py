@@ -33,6 +33,7 @@ class PresetsMixin:
                 self.tts_manager._backend.set_voice(voice)
             self.tts_manager.set_rate(int(self.settings.get("tts_rate", 265)))
             self.tts_manager.set_volume(float(self.settings.get("tts_volume", 1.0)))
+            self._read_with_new_voice()
         except Exception:
             pass
         # Visual settings.

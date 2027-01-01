@@ -49,6 +49,7 @@ class HelpMixin:
             elif ch in (curses.KEY_END, 5):
                 self._goto_bottom()
         self.doc, self.rendered, self.scroll = old_doc, old_rendered, old_scroll
+        self._build_sentence_map()  # the page had put its own in its place
 
     def _show_license(self) -> None:
         lic_md = _LICENSE_TEXT
@@ -71,6 +72,7 @@ class HelpMixin:
             elif ch == curses.KEY_PPAGE:
                 self._page_up()
         self.doc, self.rendered, self.scroll = old
+        self._build_sentence_map()  # the page had put its own in its place
 
     def _show_text_pager(self, title: str, markdown: str) -> None:
         """Render *markdown* in a read-only scrollable pager (q/Esc to exit).
@@ -101,6 +103,7 @@ class HelpMixin:
             elif ch in (curses.KEY_END, 5):
                 self._goto_bottom()
         self.doc, self.rendered, self.scroll = old
+        self._build_sentence_map()  # the page had put its own in its place
 
     def _show_shortcuts(self) -> None:
         """Show the canonical keyboard cheat sheet."""

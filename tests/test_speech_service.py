@@ -22,7 +22,7 @@ from star.tts.manager._rates import PASSAGE, RateMeter
 from star.tts.status import (
     FINISHED, PAUSED, RESTARTED, RESUMED, STARTED, STOPPED, Position, Status,
 )
-from star.ttstext import narration
+from star.ttstext import _strip_markdown_for_tts, markdown_blocks, narration
 from star.ttstext.narration import (
     EXPANDED, INSERTED, LITERAL, TEXT, Plan, Span, Utterance, spoken_words,
 )
@@ -619,6 +619,39 @@ def test_the_next_engine_gets_no_voice_it_lacks(rig, monkeypatch):
     assert len(r.messages()) == said  # the change of engine said enough
 
 
+# Short texts ---------------------------------------------------------------------
+
+
+def test_say_ends_the_reading_and_the_last_text_is_heard(rig):
+    r = rig()
+    r.read()
+    r.say("One")
+    r.news.clear()
+    r.core.say(2, "a text that is replaced")
+    r.core.say(3, "Line 7. Hello.")
+    r.advance(0)
+    r.say("Hello")
+    assert r.engine.texts == ["One two three four.", "Line 7. Hello."]
+    assert r.words() == []  # no highlight
+    r.engine.done()
+    r.advance(0)
+    assert [(n.kind, n.reading_generation) for n in r.news] == [
+        (STOPPED, 1), (STOPPED, 2), (STARTED, 3), (FINISHED, 3),
+    ]
+    r.core.say(4, "Goodbye")
+    r.read(reading=5)
+    assert r.engine.texts[2:] == ["One two three four."]
+
+
+def test_a_short_text_outlives_a_change_of_engine(rig):
+    r = rig(mode_engine("broken"), SecondEngine)
+    r.core.say(1, "Hello")
+    r.advance(0)
+    r.engine.done()
+    r.advance(0)
+    assert r.engine.texts == ["fake failed, using second", "Hello"]
+
+
 # Planning ------------------------------------------------------------------------
 
 
@@ -665,6 +698,19 @@ def test_plan_gets_three_arguments_when_there_are_no_blocks(monkeypatch):
     Planner(DOC, 0, Settings()).more()
     Planner(DOC, 0, Settings(), [SimpleNamespace(start=0, end=len(DOC) + 1)]).more()
     assert [len(args) for args in plans] == [3, 3]
+
+
+def test_the_headings_of_every_part_are_announced(rig):
+    md = "# First\n\n" + "A few words here. " * 300 + "\n\n## Second\n\nThe end."
+    text = _strip_markdown_for_tts(md)
+    assert text.index("Second") > _planner.PART_CHARS
+    r = rig(mode_engine("instant"))
+    r.read(text, blocks=markdown_blocks(text, md))
+    r.advance(10)  # past the pauses
+    assert [t for t in r.engine.texts if "heading" in t] == [
+        "heading level 1, First", "heading level 2, Second",
+    ]
+    assert r.kinds() == [STARTED, FINISHED]
 
 
 # The thread --------------------------------------------------------------------

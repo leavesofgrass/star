@@ -12,7 +12,8 @@ from ..render import Line
 from ..search import LineEditor, SearchEngine
 from ..settings import Settings
 from ..stats import ReadingStats
-from ..tts import TTSManager, _SCReader
+from ..tts import TTSManager
+from ..tts.manager import SpeechService
 from .mixin_document import DocumentMixin
 from .mixin_playback import PlaybackMixin
 from .mixin_navigation import NavigationMixin
@@ -79,6 +80,8 @@ class StarApp(
         self.rendered: List[Line] = []  # rendered display lines
         self.scroll = 0  # top visible display line
         self.tts = TTSManager(settings)
+        # Starts and stops all speech.  The run loop takes its news.
+        self.speech = SpeechService(self.tts)
         # Reading statistics & progress tracker, driven by a poll from the
         # main run loop.
         self.stats = ReadingStats(settings)
@@ -114,21 +117,13 @@ class StarApp(
         # notify() and friends must only ever run on the loop thread.
         self._bg_queue: "queue.Queue[Callable[[], None]]" = queue.Queue()
         self._running = True
-        self._highlight_line = -1  # display line of current TTS word
-        self._highlight_col_start = -1
-        self._highlight_col_end = -1
-        # Sentence-level highlight span: (start_word, end_word)
-        # word-map indices inclusive, or None when word-level highlighting is
-        # active.  Set by _on_highlight when highlight_granularity is
-        # "sentence" / "both".
-        self._highlight_sent: Optional[Tuple[int, int]] = None
+        self._highlight_word = -1  # the highlighted word, a word-map index
         # Navigation history
         self._nav_history: List[int] = []
         self._nav_hist_pos: int = -1
 
         # Speech Cursor mode state
         self._sc_line: int = 0  # display-line index of the reading cursor
-        self._sc_reader: Optional[_SCReader] = None  # persistent line reader
 
         # Caret browsing (normal mode) — a freely movable word-granularity
         # caret (see mixin_caret.py).  _caret_word is a word-map index; -1 =
@@ -136,21 +131,12 @@ class StarApp(
         # viewport heuristics).  _caret_goal_col is the sticky column for
         # vertical movement; _caret_manual_ts timestamps the last deliberate
         # move so follow-speech / auto-scroll briefly yield to the user.
-        # Written from the TTS thread too (_on_highlight) — plain attribute
-        # writes only, safe without a lock in CPython.
         self._caret_word: int = -1
         self._caret_goal_col: int = -1
         self._caret_manual_ts: float = 0.0
 
-        # Word index saved when the user pauses speech (Space).  -1 means no
-        # saved position.  Used by _tts_toggle to resume from the exact word
-        # where reading was paused rather than restarting from the scroll top.
-        self._tts_paused_at_word: int = -1
-
-        # RSVP (Rapid Serial Visual Presentation) state — updated from
-        # _on_highlight (background thread) and consumed by the draw loop
-        # (main thread).  Only plain attribute writes happen here, which is
-        # safe without a lock in CPython.
+        # RSVP (Rapid Serial Visual Presentation) state — set by
+        # _show_spoken_word and drawn by _draw_rsvp.
         self._rsvp_mode: bool = bool(settings.get("tui_rsvp_mode", False))
         self._rsvp_position: str = str(settings.get("tui_rsvp_position", "top-center"))
         self._rsvp_prev_word: str = ""
@@ -168,9 +154,6 @@ class StarApp(
         os.environ.setdefault("ESCDELAY", "25")
 
         self._init_colors()
-
-        # TTS word highlight callback
-        self.tts.set_on_highlight(self._on_highlight)
 
         # Errors need somewhere durable to go (see _ensure_tui_log_handler).
         _ensure_tui_log_handler()
@@ -230,9 +213,13 @@ class StarApp(
             try:
                 self._poll_load_queue()
                 self._poll_bg_queue()
+                self._take_speech_news()
                 self._stats_poll()
                 self.draw()
+                # While reading, look for the next word soon after it is heard.
+                self.scr.timeout(10 if self._reading else 40)
                 ch = self.scr.getch()
+                self.scr.timeout(150)  # what the pages with a loop of their own use
                 if ch == -1:
                     continue
                 self._handle_key(ch)
@@ -248,7 +235,7 @@ class StarApp(
                     self._last_internal_error = sig
                     _log.exception("TUI main-loop error")
                     self.notify(f"Internal error: {exc}", error=True)
-        self.tts.stop()
+        self.speech.close()
         try:
             self.stats.tick(False, self.doc.path if self.doc else "")
             self.stats.flush()
@@ -273,9 +260,9 @@ class StarApp(
         """Feed the reading-statistics tracker once per loop iteration."""
         try:
             path = self.doc.path if self.doc else ""
-            speaking = self.tts.speaking
+            speaking = self._reading
             wm = self.doc.word_map if self.doc else []
-            widx = self.tts.current_word_idx if speaking else -1
+            widx = self._spoken_word if speaking else -1
             self.stats.tick(speaking, path, widx, len(wm))
         except Exception:
             pass

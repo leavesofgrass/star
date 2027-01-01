@@ -10,9 +10,7 @@ moved it deliberately.
 
 Every mover degrades to the classic scroll behavior when no word map exists
 yet (document still loading, or the splash fallback), so the keys are never
-dead.  Methods run on the main thread; ``_caret_word`` is also written from
-the TTS thread (see ``PlaybackMixin._on_highlight``) — plain int writes,
-safe without a lock in CPython.
+dead.
 
 Mixed into StarApp in app.py; calls other groups via ``self``.
 """
@@ -173,6 +171,5 @@ class CaretMixin:
         if not self._caret_sync():
             self._tts_play()  # no word map yet — classic from-viewport start
             return
-        self._tts_stop()  # also clears the saved pause position
         self._tts_play_from_word(self._caret_word)
         self.notify("Reading from caret")

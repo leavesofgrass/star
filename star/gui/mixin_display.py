@@ -48,9 +48,7 @@ class DisplayMixin:
         new_rate = max(
             RATE_MIN_WPM, min(RATE_MAX_WPM, int(self.settings["tts_rate"]) + delta)
         )
-        self.tts_manager.set_rate(new_rate)
-        if self._qt_sc_reader is not None:
-            self._qt_sc_reader.update_rate(new_rate)
+        self.speech.set_rate(new_rate)
         self.statusBar().showMessage(f"Rate: {new_rate} wpm")
 
     def _voice_picker_qt(self) -> None:
@@ -103,11 +101,12 @@ class DisplayMixin:
         self.tts_manager._backend.set_voice(voice_id)
         self.settings.set("tts_voice", voice_id)
         self.statusBar().showMessage(f"Voice: {voice_name}")
-        # Stop any running speech and speak a brief test phrase so the
-        # user hears the new voice without having to press Play.
-        self.tts_manager.stop()
-        self.editor.setExtraSelections([])
-        self.tts_manager._backend.speak(f"Voice changed to {voice_name}.")
+        # The user hears the new voice at once: in the reading that goes on, or
+        # in a brief test phrase without having to press Play.
+        if self._reading or self._paused:
+            self._read_with_new_voice()
+        else:
+            self._say(f"Voice changed to {voice_name}.")
 
     def _qt_preferences(self) -> None:
         """Open the centralized tabbed Preferences dialog (Tools ▸ Preferences,

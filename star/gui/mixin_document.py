@@ -232,6 +232,9 @@ class DocumentMixin:
         # turns out to be an error page (or the welcome doc), a still-pending
         # flag must not read a traceback aloud when the restore signal lands.
         self._auto_play_pending = False
+        # A place in the document before this one means nothing in the new one.
+        if self._reading or self._paused:
+            self._stop_speech()
         self.doc = doc
         # Reset any pagination state from a previously open document; the render
         # decision (whole document vs. windowed) is (re)made below per document.
@@ -290,7 +293,8 @@ class DocumentMixin:
         def _build() -> None:
             try:
                 plain = doc.plain_text or ""
-                # TTSManager word map (line-based, used for timer highlighting)
+                self._find_speech_blocks(doc)
+                # Word map (line-based): where each word is in the plain text
                 flat = qt_plain.splitlines()
                 doc.word_map = _build_word_map(plain, flat)
                 self.tts_manager.set_word_map(doc.word_map)

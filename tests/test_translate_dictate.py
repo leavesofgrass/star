@@ -8,6 +8,7 @@ import importlib.util
 import os
 
 import pytest
+from fake_speech import FakeSpeech
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("STAR_NO_AUTOINSTALL", "1")
@@ -159,39 +160,20 @@ def test_dictate_cancel_discards_recording(window, monkeypatch):
     assert "args" not in emitted  # nothing transcribed / added on cancel
 
 
-class _FakeTTS:
-    """Stand-in tts_manager: attributes as given, every method a no-op (the
-    window fixture's close() still calls .stop() etc. during teardown)."""
-
-    def __init__(self, speaking=False, current_word_idx=-1):
-        self.speaking = speaking
-        self.current_word_idx = current_word_idx
-        self.last_cb_word_idx = -1  # read by _qt_current_word_for_nav
-
-    def __getattr__(self, _name):
-        return lambda *a, **k: None
-
-
 def test_dictate_pauses_tts_before_the_mic_opens(window, monkeypatch):
     """If star is reading aloud when the user hits Dictate, the voice must be
     paused BEFORE recording starts — otherwise the mic picks up star's own
     speech and Whisper transcribes it into the note."""
     _patch_dictate(window, monkeypatch, accepted=False)  # cancel; pause is the point
+    window.speech = FakeSpeech()
+    window._reading = True
+    started = []
     monkeypatch.setattr(
-        window, "tts_manager",
-        _FakeTTS(speaking=True, current_word_idx=42),
-        raising=False,
-    )
-    calls = {}
-    monkeypatch.setattr(
-        window, "_tts_stop",
-        lambda announce_state=True: calls.setdefault("announce", announce_state),
+        _FakeRecorder, "start", lambda self: started.append(list(window.speech.calls))
     )
     window._qt_dictate_note()
-    assert calls.get("announce") is False        # paused via the toggle's quiet path
-    assert window._tts_paused_at_word == 42      # Space resumes at the same word
-    rec = _FakeRecorder.instances[0]
-    assert rec.started                           # and recording did still start
+    assert started == [[("pause",)]]  # Space goes on with the paused reading
+    assert window._paused
 
 
 # ── Auto-play on open (tts_auto_play, GUI parity with the TUI) ───────────────
@@ -199,7 +181,6 @@ def test_dictate_pauses_tts_before_the_mic_opens(window, monkeypatch):
 
 def test_auto_play_starts_reading_from_the_top(window, monkeypatch):
     window._auto_play_pending = True
-    monkeypatch.setattr(window, "tts_manager", _FakeTTS(), raising=False)
     monkeypatch.setattr(window, "_qt_current_word_for_nav", lambda: 0)
     started = {}
     monkeypatch.setattr(window, "_tts_play", lambda: started.setdefault("top", True))
@@ -210,7 +191,6 @@ def test_auto_play_starts_reading_from_the_top(window, monkeypatch):
 
 def test_auto_play_resumes_from_the_restored_position(window, monkeypatch):
     window._auto_play_pending = True
-    monkeypatch.setattr(window, "tts_manager", _FakeTTS(), raising=False)
     monkeypatch.setattr(window, "_qt_current_word_for_nav", lambda: 7)
     played = {}
     monkeypatch.setattr(

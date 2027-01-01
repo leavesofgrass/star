@@ -12,6 +12,7 @@ import importlib.util
 import os
 
 import pytest
+from fake_speech import FakeSpeech
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("STAR_NO_AUTOINSTALL", "1")
@@ -280,8 +281,8 @@ def test_apply_fires_live_hooks_with_picked_values(window):
     window._apply_qt_theme = lambda name: calls.__setitem__("theme", name)
     window._set_font = lambda family, size: calls.__setitem__("font", (family, size))
     window._qt_refresh_vocab_highlight = lambda: calls.setdefault("vocab", True)
+    window.speech = FakeSpeech()  # a new rate goes to the reading too
     window.tts_manager = SimpleNamespace(
-        set_rate=lambda r: calls.__setitem__("rate", r),
         set_volume=lambda v: calls.__setitem__("volume", v),
         change_backend=lambda name: calls.__setitem__("backend", name),
         backend_name="pyttsx3",
@@ -316,7 +317,7 @@ def test_apply_fires_live_hooks_with_picked_values(window):
     dlg._apply()
 
     assert calls.get("hl") and calls.get("vocab")
-    assert calls["rate"] == 200
+    assert window.speech.asked("set_rate") == [("set_rate", 200)]
     assert abs(calls["volume"] - 0.7) < 1e-9
     assert calls["theme"] == window.settings.get("theme")
     assert calls["font"] == (
@@ -336,7 +337,6 @@ def test_apply_changes_backend_once_and_skips_auto(window):
 
     calls = []
     window.tts_manager = SimpleNamespace(
-        set_rate=lambda r: None,
         set_volume=lambda v: None,
         change_backend=lambda name: calls.append(name),
         backend_name="pyttsx3",

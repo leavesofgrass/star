@@ -19,22 +19,16 @@ class CoreNavMixin:
         """Best estimate of the current reading position (word index).
 
         Priority:
-        1. Callback-confirmed audio word (most accurate when speaking).
-        2. Timer estimate (when speaking but no callback yet).
-        3. QTextEdit text-cursor position (when TTS is idle).
+        1. The word being heard, while a reading goes on.
+        2. QTextEdit text-cursor position, when it is paused or stopped.
            The editor cursor is moved by _apply_word_highlight during TTS
            and by _qt_navigate_to_word during manual navigation, so it
            always reflects the last reading or navigation point.  This
            ensures _qt_save_reading_position records a useful position
            even after TTS has been stopped.
         """
-        if self.tts_manager.speaking:
-            cb = self.tts_manager.last_cb_word_idx
-            if cb >= 0:
-                return cb
-            idx = self.tts_manager.current_word_idx
-            if idx >= 0:
-                return idx
+        if self._reading and self._spoken_word >= 0:
+            return self._spoken_word
         # TTS idle: derive position from the editor’s text cursor.
         qwm = self._qt_word_map
         if qwm:
@@ -62,14 +56,13 @@ class CoreNavMixin:
     def _qt_navigate_to_word(
         self, word_idx: int, always_play: bool = False
     ) -> None:
-        """Stop TTS, scroll the editor to *word_idx*, and restart speech
-        if it was already running (or if *always_play* is True)."""
-        was_speaking = self.tts_manager.speaking
-        self.tts_manager.stop()
-        self.editor.setExtraSelections([])
+        """Scroll the editor to *word_idx*, and read on from there if a
+        reading goes on (or if *always_play* is True).  A paused one goes on
+        from there when it is resumed."""
         wm = getattr(self.doc, "word_map", []) if self.doc else []
         if not wm or word_idx >= len(wm):
             return
+        self._clear_spoken_word()
         # Pagination: advance the rendered window to the target if it is off
         # screen so its char offset exists (no-op when pagination is off).
         if getattr(self, "_paginator", None) is not None:
@@ -80,7 +73,7 @@ class CoreNavMixin:
             cursor.setPosition(qwm[word_idx])
             self.editor.setTextCursor(cursor)
             self.editor.ensureCursorVisible()
-        if was_speaking or always_play:
+        if self._reading or always_play:
             self._tts_play_from_word(word_idx)
 
     def _qt_block_to_word(self, block_num: int) -> int:

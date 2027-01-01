@@ -54,10 +54,12 @@ class _Item:
 
     #: What is left to speak of it.
     utterance: Utterance
-    #: The plan it came from, or None for a message of star's own.
+    #: The plan it came from, or None for a short text of star's own.
     plan: Optional[Plan]
     #: The utterance before any part of it was cut off.
     whole: Utterance
+    #: True for the message that another engine took over.
+    notice: bool = False
 
 
 @dataclass(slots=True)
@@ -143,17 +145,20 @@ class SpeechCore:
         It replaces any reading there is.  *note* goes out with ``STARTED``.
         """
         self._clear()
-        if self._engine.backend is not self._manager.backend:
-            self._engine = self._adapt()
-        # An engine that failed is used again once the user chooses it.
-        self._failed_engines.discard(type(self._engine.backend))
-        self._rate = int(self._settings["tts_rate"])
-        self._reading = reading
-        self._began = False
-        self._note = note
+        self._begin(reading, note)
         self._planner = Planner(text, start, self._settings, blocks)
-        self._start_at = self._clock()
-        self._state = _READING
+
+    def say(self, reading: int, text: str) -> None:
+        """Speak a short *text* with no highlight, as generation *reading*.
+
+        It ends the reading there is, which hears ``STOPPED`` under its own
+        generation.
+        """
+        self.stop()
+        self._begin(reading)
+        if text.strip():
+            spoken = narration.announcement(text)
+            self._queue.append(_Item(spoken, None, spoken))
 
     def stop(self) -> None:
         """Stop the reading, in a pause too."""
@@ -348,6 +353,19 @@ class SpeechCore:
                 self._planner = None
             self._queue.extend(_Item(one, plan, one) for one, plan in found)
 
+    def _begin(self, reading: int, note: str = "") -> None:
+        """Start generation *reading* with the engine the manager has now."""
+        if self._engine.backend is not self._manager.backend:
+            self._engine = self._adapt()
+        # An engine that failed is used again once the user chooses it.
+        self._failed_engines.discard(type(self._engine.backend))
+        self._rate = int(self._settings["tts_rate"])
+        self._reading = reading
+        self._began = False
+        self._note = note
+        self._start_at = self._clock()
+        self._state = _READING
+
     # Interruptions ----------------------------------------------------------
 
     def _clear(self) -> None:
@@ -370,7 +388,8 @@ class SpeechCore:
         rest = current.item.utterance
         if word > 0:
             rest = rest.trim(current.words[word][0])
-        self._queue.appendleft(_Item(rest, current.item.plan, current.item.whole))
+        item = current.item
+        self._queue.appendleft(_Item(rest, item.plan, item.whole, item.notice))
         self._current = None
         self._generation += 1
         self._engine.stop()
@@ -438,11 +457,11 @@ class SpeechCore:
         message = f"{name} failed, using {backend.name}"
         if name == backend.name:  # star drives eSpeak and DECtalk in two ways
             message = f"{name} failed, trying it another way"
-        while self._queue and self._queue[0].plan is None:
+        while self._queue and self._queue[0].notice:
             self._queue.popleft()
         if self._say(status.RESTARTED, message):
             spoken = narration.announcement(message)
-            self._queue.appendleft(_Item(spoken, None, spoken))
+            self._queue.appendleft(_Item(spoken, None, spoken, notice=True))
 
     # Small parts ------------------------------------------------------------
 
@@ -487,7 +506,7 @@ class SpeechCore:
         """Send the place of the word being heard, once."""
         self._say_began()
         if not current.utterance.spans:
-            return  # a message of star's own, or text with no map
+            return  # a short text of star's own, or text with no map
         src_range = current.utterance.to_source(*current.words[current.pacer.shown])
         if current.sent != (src_range,):
             current.sent = (src_range,)

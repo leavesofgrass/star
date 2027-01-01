@@ -23,13 +23,13 @@ class VoiceMixin:
             return
         if name.isdigit():
             wpm = max(50, min(600, int(name)))
-            self.tts.set_rate(wpm)
+            self.speech.set_rate(wpm)
             self.notify(f"Speed: {wpm} wpm")
             return
         presets = self.settings.get("speed_presets", {})
         if name in presets:
             wpm = int(presets[name])
-            self.tts.set_rate(wpm)
+            self.speech.set_rate(wpm)
             self.notify(f"Speed preset “{name}”: {wpm} wpm")
         else:
             self.notify(
@@ -73,7 +73,7 @@ class VoiceMixin:
             if wpm > cur_rate:
                 nxt = (name, wpm)
                 break
-        self.tts.set_rate(nxt[1])
+        self.speech.set_rate(nxt[1])
         self.notify(f"Speed: “{nxt[0]}” — {nxt[1]} wpm")
 
     # ── Voice picker ───────────────────────────────────────────────────
@@ -146,10 +146,12 @@ class VoiceMixin:
         self.settings.set("tts_voice", voice_id)
         label = voice_name or voice_id or "system default"
         self.notify(f"Voice: {label}")
-        # Stop any current speech then speak a one-line test so the user
-        # can hear the new voice without pressing Space.
-        self.tts.stop()
-        self.tts._backend.speak(f"Voice changed to {label}.")
+        # The user hears the new voice at once: in the reading that goes on, or
+        # in a one-line test without pressing Space.
+        if self._reading or self._paused:
+            self._read_with_new_voice()
+        else:
+            self._say(f"Voice changed to {label}.")
 
     # ── Abbreviation helpers ───────────────────────────────────────────────
 
@@ -239,6 +241,7 @@ class VoiceMixin:
                 self._offer_eloquence_install()
                 return
         self.tts.change_backend(name)
+        self._read_with_new_voice()
         self.notify(f"TTS: {self.tts.backend_name}")
 
     def _offer_eloquence_install(self) -> None:
@@ -286,6 +289,7 @@ class VoiceMixin:
     def _eloquence_ready(self) -> None:
         """Curses-loop callback: the download finished — switch to it."""
         self.tts.change_backend("eloquence")
+        self._read_with_new_voice()
         self.notify(f"Eloquence installed — TTS: {self.tts.backend_name}")
 
     # ── Voice & profile presets ──────────────────────────────────────────
@@ -302,6 +306,7 @@ class VoiceMixin:
                 self.tts._backend.set_voice(voice)
             self.tts.set_rate(int(self.settings.get("tts_rate", 265)))
             self.tts.set_volume(float(self.settings.get("tts_volume", 1.0)))
+            self._read_with_new_voice()
         except Exception:
             pass
 

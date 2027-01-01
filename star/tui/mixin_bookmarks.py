@@ -166,12 +166,10 @@ class BookmarksMixin:
                 best = i
                 break
         dest_line = wm[best].disp_line
-        was_speaking = self.tts.speaking
-        self.tts.stop()
-        self._highlight_line = self._highlight_col_start = self._highlight_col_end = -1
+        self._clear_spoken_word()
         total = len(self.rendered)
         self.scroll = max(0, min(dest_line, total - 1) if total else 0)
-        if was_speaking:
+        if self._reading:
             self._tts_play_from_word(best)
 
     # ── Chapter navigation ──────────────────────────────

@@ -218,10 +218,11 @@ class VoicesMixin:
                 status.setText(tr("Download this voice before previewing it."))
                 return
             try:
-                self.tts_manager.stop()
-                self.editor.setExtraSelections([])
+                # First, so that it does not take the previewed voice back.
+                self.tts_manager.fit_voice()
                 self.tts_manager._backend.set_voice(row["id"])
-                self.tts_manager._backend.speak(tr(_PREVIEW_TEXT))
+                self._say(tr(_PREVIEW_TEXT))
+                self._clear_spoken_word()
                 status.setText(tr("Previewing:") + " " + row["name"])
             except Exception:
                 status.setText(tr("Preview failed for this voice."))
@@ -236,7 +237,10 @@ class VoicesMixin:
             try:
                 self.tts_manager._backend.set_voice(row["id"])
                 self.settings.set("tts_voice", row["id"])
-                self.tts_manager.stop()
+                if self._reading or self._paused:
+                    self._read_with_new_voice()
+                else:
+                    self._stop_speech()  # a preview
                 self.statusBar().showMessage(tr("Voice:") + " " + row["name"])
                 status.setText(tr("Current voice:") + " " + row["name"])
             except Exception:
@@ -279,6 +283,7 @@ class VoicesMixin:
                     self.settings.set("tts_backend", "piper")
                     self.settings.set("tts_voice", path)
                     self.settings.set("piper_model", path)
+                    self._read_with_new_voice()
                 except Exception:
                     pass
                 _refresh()

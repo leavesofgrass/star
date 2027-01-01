@@ -18,6 +18,7 @@ import os
 import time
 
 import pytest
+from fake_speech import FakeSpeech
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("STAR_NO_AUTOINSTALL", "1")
@@ -84,35 +85,7 @@ def window(qtbot, tmp_path, monkeypatch):
     win = StarWindow(Settings())
     qtbot.addWidget(win)
 
-    class _StubTTS:
-        def __init__(self, real):
-            self._real = real
-            self.speaking = False
-            self.last_cb_word_idx = -1
-            self.current_word_idx = -1
-            self.speak_calls = []
-            self.stop_calls = 0
-
-        def speak(self, *a, **k):
-            self.speak_calls.append((a, k))
-
-        def stop(self):
-            self.stop_calls += 1
-            self.speaking = False
-
-        def set_rate(self, *_a):
-            pass
-
-        def set_word_map(self, *_a):
-            pass
-
-        def set_on_highlight(self, *_a):
-            pass
-
-        def __getattr__(self, name):
-            return getattr(self._real, name)
-
-    win.tts_manager = _StubTTS(win.tts_manager)
+    win.speech = FakeSpeech()
 
     _pump_until(
         qtbot,

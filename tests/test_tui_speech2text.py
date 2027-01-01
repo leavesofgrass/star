@@ -12,8 +12,10 @@ import queue
 import time
 
 import pytest
+from fake_speech import FakeSpeech
 
 from star.documents import Document
+from star.tts.frontend import SpeechFrontend
 
 pytestmark = pytest.mark.skipif(
     not (importlib.util.find_spec("curses") or importlib.util.find_spec("_curses")),
@@ -34,17 +36,6 @@ class _FakeSettings(dict):
         self[k] = v
 
 
-class _FakeTTS:
-    def __init__(self, speaking=False):
-        self.speaking = speaking
-        self.current_word_idx = 5
-        self.stopped = False
-
-    def stop(self):
-        self.stopped = True
-        self.speaking = False
-
-
 class _FakeScreen:
     """getch() replays a scripted key sequence (then Esc forever)."""
 
@@ -58,18 +49,17 @@ class _FakeScreen:
         return (24, 80)
 
 
-class _App(TuiTranscriptionMixin, DocOpsMixin, AnnotationsMixin):
+class _App(SpeechFrontend, TuiTranscriptionMixin, DocOpsMixin, AnnotationsMixin):
     """Real mixins over minimal fake state."""
 
     def __init__(self, doc=None, keys=()):
         self.doc = doc
         self.rendered = []
         self.settings = _FakeSettings(annotations={})
-        self.tts = _FakeTTS()
         self.scr = _FakeScreen(keys)
         self._load_queue = queue.Queue()
         self._bg_queue = queue.Queue()
-        self._tts_paused_at_word = -1
+        self.speech = FakeSpeech()
         self.notices = []
 
     # surface fakes the mixins call
@@ -78,9 +68,6 @@ class _App(TuiTranscriptionMixin, DocOpsMixin, AnnotationsMixin):
 
     def draw(self):
         pass
-
-    def _tts_stop(self):
-        self.tts.stop()
 
     def _current_word_for_nav(self):
         return 3
@@ -252,10 +239,14 @@ def test_tui_dictate_esc_cancels_without_transcribing(monkeypatch):
 def test_tui_dictate_pauses_tts_first(monkeypatch):
     _patch_dictate(monkeypatch)
     app = _App(doc=_doc(), keys=[27])
-    app.tts.speaking = True
+    app._reading = True
+    started = []
+    monkeypatch.setattr(
+        _FakeRecorder, "start", lambda self: started.append(list(app.speech.calls))
+    )
     app._dictate_note_cmd()
-    assert app.tts.stopped                     # voice off before the mic opened
-    assert app._tts_paused_at_word == 5        # toggle resumes where it stopped
+    assert started == [[("pause",)]]           # paused before the mic opened
+    assert app._paused                         # and the toggle resumes it
 
 
 # ── M-x whisper-model (dictation model-size picker) ─────────────────────────

@@ -3,6 +3,8 @@
 Methods of StarApp, split out of the former monolithic star/tui.py.
 Mixed into StarApp in app.py; calls other groups via ``self``.
 """
+import bisect
+
 from .._runtime import *  # noqa: F401,F403
 from ..i18n import tr
 from ._screen import _addstr, _fillrow
@@ -13,6 +15,15 @@ from .mixin_caret import _CARET_GRACE_S
 class DrawMixin:
 
     # ── Drawing ────────────────────────────────────────────────────────────
+
+    def _highlight_wp(self):
+        """Return the WordPos to highlight, or None."""
+        wm = self._speech_words()
+        if self.settings["highlight_current_word"] and (
+            0 <= self._highlight_word < len(wm)
+        ):
+            return wm[self._highlight_word]
+        return None
 
     def draw(self) -> None:
         h, w = self.scr.getmaxyx()
@@ -39,6 +50,7 @@ class DrawMixin:
                 view_h = max(1, h - 3 - view_top)
                 cur_col = 0
                 caret_wp = self._caret_wp() if self.mode != "sc" else None
+                hl_wp = self._highlight_wp()
                 if (
                     self.mode == "sc"
                     and self.scroll <= self._sc_line < self.scroll + view_h
@@ -56,11 +68,11 @@ class DrawMixin:
                     cur_row = view_top + (caret_wp.disp_line - self.scroll)
                     cur_col = min(caret_wp.disp_col, w - 1)
                 elif (
-                    self._highlight_line >= 0
-                    and self.scroll <= self._highlight_line < self.scroll + view_h
+                    hl_wp is not None
+                    and self.scroll <= hl_wp.disp_line < self.scroll + view_h
                 ):
                     # Cursor tracks the currently spoken word line.
-                    cur_row = view_top + (self._highlight_line - self.scroll)
+                    cur_row = view_top + (hl_wp.disp_line - self.scroll)
                 else:
                     # Idle / paused: sit on the first visible document line.
                     cur_row = view_top
@@ -74,8 +86,10 @@ class DrawMixin:
         title = self.doc.title if self.doc else APP_TITLE
         if self.mode == "sc":
             tts_state = "▶ SC+Speaking" if self.tts.speaking else "● SC CURSOR"
+        elif self._reading:
+            tts_state = "▶ Speaking"
         else:
-            tts_state = "▶ Speaking" if self.tts.speaking else "■ Stopped"
+            tts_state = "■ Paused" if self._paused else "■ Stopped"
         rate = str(self.settings["tts_rate"])
         rhs = f" {tts_state}  {rate} wpm  {self.tts.backend_name} "
         lhs = f" {APP_NAME}  │  {title} "
@@ -90,24 +104,11 @@ class DrawMixin:
         view_bottom = h - 3
         view_h = max(1, view_bottom - view_top)
 
-        # Scroll to keep the current speech position visible.
-        #
-        # We track the *callback-confirmed* word position rather than the
-        # timer's visual highlight, because the timer can race ahead of the
-        # audio (engine-startup lag, SSML pauses).  When the user triggers a
-        # navigation command (replay-sentence, skip, etc.) the destination is
-        # also derived from the callback position, so the viewport is already
-        # close to the destination — no dramatic snap-back.
-        # In SSML mode (or before the first callback fires) no confirmed
-        # position is available; we fall back to _highlight_line so the
-        # screen still scrolls during reading.
-        cb = self.tts.last_cb_word_idx
-        if cb >= 0 and self.doc and cb < len(self.doc.word_map):
-            _scroll_line = self.doc.word_map[cb].disp_line
-        elif self._highlight_line >= 0:
-            _scroll_line = self._highlight_line
-        else:
-            _scroll_line = -1
+        # Scroll to keep the word being heard visible.  The highlight may be
+        # some words ahead of it.
+        _scroll_line = -1
+        if self._reading and 0 <= self._spoken_word < len(self._speech_words()):
+            _scroll_line = self.doc.word_map[self._spoken_word].disp_line
 
         # A deliberate caret move gets a short grace window during which the
         # speech auto-scroll yields, so exploring the document mid-read does
@@ -149,21 +150,21 @@ class DrawMixin:
         total = len(self.rendered)
         cur_match = self.search.current_match
 
-        # Sentence-level highlight: precompute, per display
-        # line, the column span covered by the current sentence so the inner
-        # loop can band-highlight it.  Empty for word-level highlighting.
+        # The spoken word is bold and its sentence underlined, as well as
+        # colored: a color alone says nothing to a reader who cannot see it.
+        # Which of the two is colored is the user's choice.  First, per display
+        # line, the columns the sentence covers.
         gran = str(self.settings.get("highlight_granularity", "word"))
+        hl_wp = self._highlight_wp()
+        hl_attr = self._a("current_word")
+        word_attr = hl_attr | curses.A_BOLD | curses.A_UNDERLINE
         sent_cols: Dict[int, Tuple[int, int]] = {}
-        if (
-            gran in ("sentence", "both")
-            and self._highlight_sent is not None
-            and self.doc
-            and self.doc.word_map
-        ):
-            s_w, e_w = self._highlight_sent
-            e_w = min(e_w, len(self.doc.word_map) - 1)
-            for i in range(max(0, s_w), e_w + 1):
-                wp = self.doc.word_map[i]
+        if hl_wp is not None:
+            # Taken once: a thread may be replacing the map after a resize.
+            ss = self._sentence_starts
+            si = max(0, bisect.bisect_right(ss, self._highlight_word) - 1)
+            end = ss[si + 1] if si + 1 < len(ss) else None
+            for wp in self.doc.word_map[ss[si]:end]:
                 cs2, ce2 = wp.disp_col, wp.disp_col + wp.tts_len
                 if wp.disp_line in sent_cols:
                     a0, b0 = sent_cols[wp.disp_line]
@@ -214,32 +215,23 @@ class DrawMixin:
                 else:
                     # TTS highlight — word, sentence, or both.
                     sc_span = sent_cols.get(li)
-                    word_here = (
-                        li == self._highlight_line and self._highlight_col_start >= 0
-                    )
-                    if self.settings["highlight_current_word"] and (
-                        word_here or sc_span
-                    ):
-                        hl_attr = self._a("current_word")
-                        wcs, wce = self._highlight_col_start, self._highlight_col_end
+                    word_here = hl_wp is not None and li == hl_wp.disp_line
+                    if word_here or sc_span:
+                        sent_attr = attr | curses.A_UNDERLINE
+                        if gran != "word":
+                            # The theme's color is bold, which marks the word.
+                            sent_attr = hl_attr & ~curses.A_BOLD | curses.A_UNDERLINE
                         txt = text[: w - col - 1]
                         for ci, c in enumerate(txt):
                             tpos = col + ci
-                            in_word = word_here and wcs <= tpos < wce
-                            in_sent = sc_span is not None and (
-                                sc_span[0] <= tpos < sc_span[1]
-                            )
-                            if gran == "sentence":
-                                a = hl_attr if in_sent else attr
-                            elif gran == "both":
-                                if in_word:
-                                    a = hl_attr | curses.A_BOLD | curses.A_UNDERLINE
-                                elif in_sent:
-                                    a = hl_attr
-                                else:
-                                    a = attr
-                            else:  # word
-                                a = hl_attr if in_word else attr
+                            if word_here and (
+                                hl_wp.disp_col <= tpos < hl_wp.disp_col + hl_wp.tts_len
+                            ):
+                                a = word_attr
+                            elif sc_span and sc_span[0] <= tpos < sc_span[1]:
+                                a = sent_attr
+                            else:
+                                a = attr
                             _addstr(self.scr, row, tpos, c, a)
                         col += len(txt)
                     else:
@@ -267,10 +259,10 @@ class DrawMixin:
         # ── Caret (normal mode) ───────────────────────────────────────────────
         # Reverse-video the caret word while speech is stopped/paused, so the
         # caret is unmistakable even in terminals that hide the hardware
-        # cursor.  While speaking, the orange spoken-word highlight already
+        # cursor.  While reading, the spoken-word highlight already
         # marks the position (the caret follows it unless moved), so the
         # painted caret stays out of the way.
-        if self.mode != "sc" and not self.tts.speaking:
+        if self.mode != "sc" and not self._reading:
             cwp = self._caret_wp()
             if cwp is not None and self.scroll <= cwp.disp_line < self.scroll + view_h:
                 try:

@@ -14,9 +14,9 @@ class NavigationMixin:
     def _sentence_jump(
         self, dest_word: int, label: str, always_play: bool = False
     ) -> None:
-        """Stop TTS, scroll to dest_word's display line, and restart speech.
+        """Scroll to dest_word's display line, and read on from there.
 
-        Restarts if speech was already active *or* if *always_play* is True
+        It reads if a reading goes on *or* if *always_play* is True
         (used by replay commands that must always begin reading).
         """
         self._history_push()  # record position before jump
@@ -24,20 +24,18 @@ class NavigationMixin:
             return
         dest_word = max(0, min(dest_word, len(self.doc.word_map) - 1))
         dest_line = self.doc.word_map[dest_word].disp_line
-        was_speaking = self.tts.speaking
-        self.tts.stop()
-        self._tts_paused_at_word = -1  # navigation breaks the pause/resume chain
-        self._highlight_line = self._highlight_col_start = self._highlight_col_end = -1
+        self._clear_spoken_word()
         total = len(self.rendered)
         self.scroll = max(0, min(dest_line, total - 1) if total else 0)
         # The destination becomes the reading position: the caret is what
-        # _current_word_for_nav reads when speech is stopped.  Setting only
+        # _current_word_for_nav reads when speech is stopped, and where a
+        # paused reading goes on.  Setting only
         # the scroll left the "current" word where it was (or in the
         # previous sentence, when a sentence starts mid-line), so next
         # sentence said "Sentence 2/12" on every press while stopped.
         self._caret_word = dest_word
         self._caret_goal_col = -1
-        if was_speaking or always_play:
+        if self._reading or always_play:
             self._tts_play_from_word(dest_word)
         self.notify(label)
 
@@ -81,13 +79,7 @@ class NavigationMixin:
     def _replay_sentence(self) -> None:
         """Jump to the start of the current sentence and always begin reading.
 
-        Uses *always_play=True* so that a single, authoritative
-        _tts_play_from_word call is made inside _sentence_jump regardless of
-        whether speech was already active.  The old pattern of checking
-        ``self.tts.speaking`` after the jump caused a Windows/SAPI5 race: the
-        previous speech thread\'s finally-block could set _speaking=False
-        after the new thread had already set it to True, making the guard fire
-        a second _tts_play_from_word call that killed the first thread.
+        *always_play* makes it read whether speech was already active or not.
         """
         if not self.doc or not self.doc.word_map:
             return
@@ -120,9 +112,6 @@ class NavigationMixin:
         if not self.doc or not self.doc.word_map:
             return
         dest_line = self._find_current_paragraph_start()
-        self.tts.stop()
-        self._tts_paused_at_word = -1  # navigation breaks the pause/resume chain
-        self._highlight_line = self._highlight_col_start = self._highlight_col_end = -1
         total = len(self.rendered)
         self.scroll = max(0, min(dest_line, total - 1) if total else 0)
         # Find the word at dest_line
@@ -203,18 +192,11 @@ class NavigationMixin:
     # ── Skip navigation (paragraph / heading) ────────────────────────────────────────────────────
 
     def _navigate_to(self, line: int) -> None:
-        """Scroll to *line* and, if TTS was already playing, restart speech
-        from the new position so the reader continues without interruption."""
-        was_speaking = self.tts.speaking
-        if was_speaking:
-            self.tts.stop()
-            self._highlight_line = -1
-            self._highlight_col_start = -1
-            self._highlight_col_end = -1
+        """Scroll to *line*, and read on from there if a reading goes on."""
         total = len(self.rendered)
         self.scroll = max(0, min(line, total - 1) if total else 0)
-        if was_speaking:
-            self._tts_play()
+        if self._reading:
+            self._tts_play_from_word(self._line_to_word(self.scroll))
 
     def _is_heading_line(self, line_idx: int) -> bool:
         """Return True if the rendered line at *line_idx* is a heading."""

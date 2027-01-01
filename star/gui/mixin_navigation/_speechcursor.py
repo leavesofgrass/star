@@ -8,7 +8,6 @@ IMPORT SAFETY: references Qt at module scope — imported lazily by
 main_window.py (itself imported by runner.py after the _QT guard).
 """
 from ..._runtime import *  # noqa: F401,F403
-from ...tts import Pyttsx3Backend, _SCReader
 from ...ttstext import _preprocess_tts_text
 
 
@@ -214,25 +213,14 @@ class SpeechCursorNavMixin:
     def _qt_sc_enter(self) -> None:
         """Enter Qt Speech Cursor mode.
 
-        Stops any running TTS, positions the reading cursor at the
-        visible text-cursor position, and builds the persistent
-        _SCReader engine so the first line has no startup lag.
+        Stops any speech and positions the reading cursor at the visible
+        text-cursor position.
         """
-        self.tts_manager.stop()
+        self._stop_speech()
         self.editor.setExtraSelections([])
         # Position SC cursor at the block under the text cursor.
         tc = self.editor.textCursor()
         self._qt_sc_block = tc.blockNumber()
-        # Build the persistent reader so the first keystroke has no
-        # SAPI5 engine-creation delay and stop() is always effective.
-        if _PYTTSX3 and isinstance(self.tts_manager._backend, Pyttsx3Backend):
-            self._qt_sc_reader = _SCReader(
-                rate=int(self.settings["tts_rate"]),
-                volume=float(self.settings["tts_volume"]),
-            )
-            self._qt_sc_reader.start()
-        else:
-            self._qt_sc_reader = None
         self._qt_sc_mode = True
         self._qt_sc_highlight()
         self.setWindowTitle(f"● SC CURSOR — {APP_TITLE}")
@@ -243,12 +231,7 @@ class SpeechCursorNavMixin:
     def _qt_sc_exit(self, start_reading: bool = False) -> None:
         """Exit Qt Speech Cursor mode.  Speech is always stopped first."""
         self._qt_sc_mode = False
-        # Stop the persistent reader before stopping the main manager
-        # so the SAPI5 engine is always reachable.
-        if self._qt_sc_reader is not None:
-            self._qt_sc_reader.close()
-            self._qt_sc_reader = None
-        self.tts_manager.stop()
+        self._stop_speech()
         self.editor.setExtraSelections([])
         self.setWindowTitle(APP_TITLE)
         if start_reading:
@@ -309,33 +292,19 @@ class SpeechCursorNavMixin:
     def _qt_sc_read_block(self) -> None:
         """Speak the plain text of the current SC cursor block.
 
-        Uses the persistent _SCReader when the pyttsx3 backend is
-        active so that stop() is always effective and there is no
-        200–500 ms SAPI5 engine-construction window between navigation
-        keystrokes.  Falls back to direct backend.speak() for eSpeak
-        and other subprocess-based backends where termination is
-        trivially reliable.
+        Each new line replaces the one before it, so only the last is heard.
         """
         doc_obj = self.editor.document()
         block = doc_obj.findBlockByNumber(self._qt_sc_block)
         text = block.text().strip() if block.isValid() else ""
-        # Stop the main TTS manager (clears timer, highlight, etc.) then
-        # drive speech through the SC reader or backend directly.
-        self.tts_manager.stop()
         if not text:
-            if self._qt_sc_reader is not None:
-                self._qt_sc_reader.speak("blank")
-            else:
-                self.tts_manager._backend.speak("blank")
+            self._say("blank")
             self.statusBar().showMessage(
                 f"SC  —  line {self._qt_sc_block + 1}: (blank)"
             )
             return
         text = _preprocess_tts_text(text, self.settings)
-        if self._qt_sc_reader is not None:
-            self._qt_sc_reader.speak(text)
-        else:
-            self.tts_manager._backend.speak(text)
+        self._say(text)
         self.statusBar().showMessage(
             f"SC  —  line {self._qt_sc_block + 1}: {text[:80]}"
         )

@@ -7,39 +7,75 @@ lazily by main_window.py (itself imported by runner.py after the _QT guard).
 """
 from .._runtime import *  # noqa: F401,F403
 from ..i18n import tr
+from ..tts.frontend import SpeechFrontend
 from ._qtcompat import _FULL_WIDTH_SEL, _KEEP_ANCHOR
 from .a11y import announce
 
+try:
+    from PyQt6.QtGui import QPen
+except ImportError:
+    from PyQt5.QtGui import QPen  # type: ignore
 
-class PlaybackMixin:
-    # ── TTS controls ──────────────────────────────────────────────────
 
-    def _refresh_hl_callback(self) -> None:
-        """Re-register the TTS highlight callback, capturing the current
-        session number.
+#: How long a message from the speech service stays on the status bar, in ms.
+#: The word being read shows there again after that.
+_MESSAGE_MS = 5000
 
-        Every new speech invocation must call this *after* incrementing
-        self._hl_session so that the closed-over ``_s`` value matches the
-        session that _apply_word_highlight expects.  Any emission still in
-        the Qt event queue from a prior session carries the old ``_s`` and
-        is therefore silently dropped by _apply_word_highlight.
+
+class PlaybackMixin(SpeechFrontend):
+    #: The last message from the speech service.
+    _speech_message = ""
+    #: The editor's cursor when the reading paused.
+    _pause_cursor: Optional[Any] = None
+
+    # ── The speech service's news ─────────────────────────────────────
+
+    def _pass_on_news(self) -> None:
+        """Have the window's thread take the news.  Runs on the speech thread.
+
+        A closing window must never be emitted into: the C++ object may be
+        mid-destruction (the teardown-segfault class).
         """
-        _s = self._hl_session
+        if getattr(self, "_closing", False):
+            return
+        try:
+            self._news_signal.emit()
+        except RuntimeError:
+            pass  # the window went away meanwhile
 
-        def _hl_cb(idx: int, __s: int = _s) -> None:
-            # Runs on the TTS timer thread.  A closing window must never be
-            # emitted into — the C++ object may be mid-destruction (the
-            # teardown-segfault class).  closeEvent also severs this callback
-            # via TTSManager.shutdown(); the guard covers the window between
-            # registration and severance.
-            if getattr(self, "_closing", False):
-                return
-            try:
-                self._word_signal.emit(idx, __s)
-            except RuntimeError:
-                pass  # window destroyed while the TTS thread was mid-callback
+    def _call_on_ui(self, call: Callable[[], None]) -> None:
+        """Have the window's thread run *call*, for Qt speech."""
+        if getattr(self, "_closing", False):
+            return
+        try:
+            self._call_signal.emit(call)
+        except RuntimeError:
+            pass
 
-        self.tts_manager.set_on_highlight(_hl_cb)
+    def _run_call(self, call: Callable[[], None]) -> None:
+        call()
+
+    def _show_spoken_word(self, word: int) -> None:
+        self._apply_word_highlight(word, self._hl_session)
+
+    def _show_speech_status(self, text: str, seldom: bool) -> None:
+        """Show *text* on the status bar, and announce it."""
+        self._speech_message = text if seldom else ""
+        self.statusBar().showMessage(text, _MESSAGE_MS if seldom else 0)
+        announce(self.editor, text)
+
+    def _mark_cursor(self) -> None:
+        # A Qt cursor of its own follows the text: when the page is rendered
+        # again both go to the top, and the user has moved neither.
+        self._pause_cursor = QTextCursor(self.editor.textCursor())
+
+    def _moved_cursor_word(self) -> int:
+        cursor, mark = self.editor.textCursor(), self._pause_cursor
+        if mark is None or cursor.position() == mark.position():
+            return -1
+        return self._qt_char_to_word(cursor.selectionStart())
+
+    # ── TTS controls ──────────────────────────────────────────────────
 
     def _qt_maybe_auto_play(self) -> None:
         """Start reading a freshly opened document when tts_auto_play is on.
@@ -58,7 +94,7 @@ class PlaybackMixin:
         # window that is going away.
         if not self._modal_ok():
             return
-        if not self.doc or self.tts_manager.speaking:
+        if not self.doc or self._reading or self._paused:
             return
         word = self._qt_current_word_for_nav()
         if word > 0:
@@ -68,48 +104,23 @@ class PlaybackMixin:
 
     def _tts_play(self) -> None:
         """Start speech from the beginning (word 0)."""
-        if not self.doc:
-            return
-        self._hl_session += 1  # new session — must come first
-        self._refresh_hl_callback()  # re-wire before any stop/speak
-        self.editor.setExtraSelections([])  # clear stale highlight
-        self.tts_manager.stop()
-        self._tts_paused_at_word = -1
-        wm = getattr(self.doc, "word_map", [])
-        text_offset = wm[0].tts_offset if wm else 0
-        text_slice = self.doc.plain_text[text_offset:]
-        self.tts_manager.speak(
-            text_slice, start_word_idx=0, text_offset=text_offset
-        )
-        self.statusBar().showMessage(
-            f"Reading at {self.settings['tts_rate']} wpm …"
-        )
-        # Announce to assistive tech without moving focus (pairs with status).
-        announce(self.editor, tr("Playing"))
+        self._play_from(0, "Reading at {rate} wpm …")
 
     def _tts_play_from_word(self, word_idx: int) -> None:
-        """Resume or start speech from a specific word-map index."""
+        """Start speech from a specific word-map index, or skip to it."""
+        self._play_from(word_idx, "Resuming at {rate} wpm …")
+
+    def _play_from(self, word_idx: int, status: str) -> None:
         if not self.doc:
             return
-        self._hl_session += 1  # new session — must come first
-        self._refresh_hl_callback()  # re-wire before any stop/speak
-        self.editor.setExtraSelections([])
-        self.tts_manager.stop()
-        self._tts_paused_at_word = -1
-        wm = getattr(self.doc, "word_map", [])
-        if wm and word_idx < len(wm):
-            text_offset = wm[word_idx].tts_offset
-        else:
-            text_offset = 0
-            word_idx = 0
-        text_slice = self.doc.plain_text[text_offset:]
-        self.tts_manager.speak(
-            text_slice, start_word_idx=word_idx, text_offset=text_offset
-        )
-        self.statusBar().showMessage(
-            f"Resuming at {self.settings['tts_rate']} wpm …"
-        )
-        announce(self.editor, tr("Playing"))
+        skips = self._reading
+        self._clear_spoken_word()
+        self._read_from_word(word_idx)
+        self.statusBar().showMessage(status.format(rate=self.settings["tts_rate"]))
+        if not skips:
+            # Announce to assistive tech without moving focus (pairs with the
+            # status).  A skip says nothing: the speech itself is the answer.
+            announce(self.editor, tr("Playing"))
 
     def _qt_play_from_cursor(self) -> None:
         """Start speech from the current text-cursor or selection position.
@@ -140,49 +151,85 @@ class PlaybackMixin:
     def _tts_toggle(self) -> None:
         """Pause/resume speech (Space bar).
 
-        * While speaking → pause, saving the current word so the next
-          press resumes from exactly that word.
-        * While paused   → resume from the saved word index.
+        * While reading  → pause at the word being heard.
+        * While paused   → go on from there, or from the cursor if it moved.
+        * While a short text is spoken → stop it.
         * While stopped  → start from the beginning.
         """
-        if self.tts_manager.speaking:
-            # Prefer the last callback-confirmed position — actual audio
-            # position rather than the timer's estimate — exactly like the
-            # TUI's pause (star/tui/mixin_playback.py): resuming may repeat
-            # a word but never skips one.
-            cb = self.tts_manager.last_cb_word_idx
-            saved = cb if cb >= 0 else self.tts_manager.current_word_idx
-            # Suppress the stop announcement here — this is a *pause*, and we
-            # announce that explicitly below so a screen reader says "Paused"
-            # rather than "Stopped".
-            self._tts_stop(announce_state=False)  # clears _tts_paused_at_word
-            if saved >= 0:
-                self._tts_paused_at_word = saved
-            announce(self.editor, tr("Paused"))
-            self.statusBar().showMessage(tr("Paused"))
-        elif self._tts_paused_at_word >= 0:
-            w = self._tts_paused_at_word
-            self._tts_paused_at_word = -1
-            self._tts_play_from_word(w)
+        if self._reading:
+            self._qt_save_reading_position()
+            self._pause_reading()
+        elif self._paused:
+            self._resume_reading()
+        elif self._said and self.tts_manager.speaking:
+            self._tts_stop()
         else:
             self._tts_play()
 
     def _tts_stop(self, announce_state: bool = True) -> None:
         """Full stop — saves position, clears speech.
 
-        *announce_state* is False when called as the internal half of a pause
-        (see :meth:`_tts_toggle`) so the caller can announce "Paused" instead of
-        the "Stopped" message this method would otherwise speak.
+        *announce_state* is False when something else is about to be said, as
+        when the microphone opens.
         """
         self._qt_save_reading_position()
-        self.tts_manager.stop()
-        self.editor.setExtraSelections([])  # clear highlight immediately
-        self._tts_paused_at_word = -1
+        self._stop_speech()
+        self._clear_spoken_word()
         if announce_state:
             self.statusBar().showMessage("Stopped.")
             announce(self.editor, tr("Stopped"))
 
-    # ── Word highlight (called on GUI thread via _word_signal) ─────────
+    # ── Word highlight ────────────────────────────────────────────────
+
+    def _clear_spoken_word(self) -> None:
+        """Take the spoken-word highlight away.  The user's own stay."""
+        # Those are places in the rendered text, which edit mode does not show.
+        editing = getattr(self, "_qt_edit_mode", False)
+        self.editor.setExtraSelections(
+            [] if editing else self._get_user_highlight_selections()
+        )
+
+    def _spoken_word_format(self) -> QTextCharFormat:
+        """Return the format of the spoken word: the user's color, and bold.
+
+        Qt draws an extra selection in the weight the text has already, so a
+        thin outline in the letters' own color thickens them.  Nothing moves: a
+        heavier font would wrap the lines anew at every word.
+        """
+        fmt = self._with_underline(self._hl_fmt)
+        fmt.setFontWeight(max(700, fmt.fontWeight()))
+        if self.settings.get("highlight_style", "background") in ("underline", "box"):
+            pal = self._effective_palette(self.settings.get("theme", "dark"))
+            letters = QColor(str(pal.get("fg", "#ffffff")))
+        else:
+            letters = fmt.foreground().color()
+        width = max(1.0, self.editor.fontMetrics().height() / 24)
+        fmt.setTextOutline(QPen(letters, width))
+        return fmt
+
+    def _spoken_sentence_format(self, granularity: str) -> QTextCharFormat:
+        """Return the format of the spoken sentence: underlined.
+
+        It is colored too when *granularity* is ``sentence`` or ``both``.
+        """
+        if granularity == "sentence":
+            return self._with_underline(self._hl_fmt)
+        fmt = QTextCharFormat()
+        if granularity == "both":
+            # A softer band, which the word is marked on.
+            color = QColor(str(self.settings.get("sentence_highlight_color", "") or "").strip())
+            if not color.isValid():
+                pal = self._effective_palette(self.settings.get("theme", "dark"))
+                color = QColor(str(pal.get("sel", "#2c313a")))
+            fmt.setBackground(color)
+        return self._with_underline(fmt)
+
+    def _with_underline(self, fmt: QTextCharFormat) -> QTextCharFormat:
+        """Return a copy of *fmt* with an underline, unless it has its own."""
+        fmt = QTextCharFormat(fmt)
+        if fmt.underlineStyle() == QTextCharFormat().underlineStyle():
+            fmt.setFontUnderline(True)
+        return fmt
 
     def _scroll_read_word_into_view(self, char_pos: int) -> None:
         """Keep the spoken word in a comfortable reading band as playback moves.
@@ -211,15 +258,12 @@ class PlaybackMixin:
         by passing an empty list.  User highlights are merged so they
         are not erased on each TTS word advance.
 
-        The *session* parameter is compared against self._hl_session to
-        reject stale deliveries.  Qt's QueuedConnection buffers signal
-        emissions; when _tts_play_from_word() starts a new utterance, a
-        signal from the *old* timer that was already in the queue can
-        fire AFTER the viewport has scrolled to the ToC target and
-        immediately scroll it back.  Dropping any delivery whose session
-        doesn't match the current one eliminates that race entirely.
+        The word is bold and its sentence underlined, as well as colored: a
+        color alone says nothing to a reader who cannot see it.
+
+        *session* is the number of the reading the word belongs to.  A word of
+        an earlier reading is dropped, so it cannot scroll the view back.
         """
-        # Discard stale deliveries from superseded speech sessions.
         if session != self._hl_session:
             return
 
@@ -248,11 +292,7 @@ class PlaybackMixin:
         # Lead/lag tuning: shift the *visual* highlight ahead of (or
         # behind) the spoken word so the cursor can be made to anticipate
         # the audio for users who track best slightly ahead.
-        try:
-            lead = int(self.settings.get("highlight_lead_words", 0))
-        except (TypeError, ValueError):
-            lead = 0
-        vis_idx = word_idx + lead
+        vis_idx = word_idx + self._lead_words()
         vis_idx = max(0, min(vis_idx, len(self._qt_word_map) - 1))
 
         char_pos = self._qt_word_map[vis_idx]
@@ -281,6 +321,11 @@ class PlaybackMixin:
         word_len = min(word_len, doc_len - char_pos - 1)
         if word_len <= 0:
             return
+
+        # Where the voice itself is.  The caret goes there, whatever the lead.
+        spoken_pos = char_pos
+        if word_idx < len(self._qt_word_map) and self._qt_word_map[word_idx] >= 0:
+            spoken_pos = self._qt_word_map[word_idx]
 
         # Build the selection cursor that spans exactly this word.
         cursor = QTextCursor(doc_obj)
@@ -317,13 +362,10 @@ class PlaybackMixin:
             line_sel.cursor = line_cur
             selections = selections + [line_sel]
 
-        # Sentence-level highlight.  Resolve the character
-        # span of the sentence containing this word.  In "sentence" mode
-        # the whole sentence carries the highlight format; in "both" mode
-        # the sentence gets a softer band and the word is marked on top.
+        # The character span of the sentence containing this word.
         gran = str(self.settings.get("highlight_granularity", "word"))
         sent_cursor = None
-        if paint and gran in ("sentence", "both") and self._qt_sentence_starts:
+        if paint and self._qt_sentence_starts:
             ss = self._qt_sentence_starts
             si = self._qt_find_sentence_idx(vis_idx)
             s_word = ss[si] if si < len(ss) else vis_idx
@@ -346,39 +388,17 @@ class PlaybackMixin:
                 sent_cursor.setPosition(s_char)
                 sent_cursor.setPosition(e_char, _KEEP_ANCHOR)
 
-        if not paint:
-            # Master toggle off — keep only the persistent user highlights.
-            self.editor.setExtraSelections(selections)
-        elif gran == "sentence" and sent_cursor is not None:
-            # Highlight the entire sentence; no separate per-word mark.
-            sel = QTextEdit.ExtraSelection()
-            sel.format = self._hl_fmt
-            sel.cursor = sent_cursor
-            self.editor.setExtraSelections(selections + [sel])
-        elif gran == "both" and sent_cursor is not None:
-            # Softer band over the sentence + the word marked on top.
-            pal = self._effective_palette(self.settings.get("theme", "dark"))
-            band_fmt = QTextCharFormat()
-            _sent_col = str(self.settings.get("sentence_highlight_color", "") or "").strip()
-            if _sent_col and QColor(_sent_col).isValid():
-                band_fmt.setBackground(QColor(_sent_col))
-            else:
-                band_fmt.setBackground(QColor(str(pal.get("sel", "#2c313a"))))
-            band_sel = QTextEdit.ExtraSelection()
-            band_sel.format = band_fmt
-            band_sel.cursor = sent_cursor
-            word_sel = QTextEdit.ExtraSelection()
-            word_sel.format = self._hl_fmt
-            word_sel.cursor = cursor
-            self.editor.setExtraSelections(selections + [band_sel, word_sel])
-        else:
-            # Word-level (default).  Wrap format + cursor in an
-            # ExtraSelection and apply, prepending the persistent user
-            # highlights (and line band).
-            sel = QTextEdit.ExtraSelection()
-            sel.format = self._hl_fmt
-            sel.cursor = cursor
-            self.editor.setExtraSelections(selections + [sel])
+        # With the master toggle off only the user's own highlights are painted.
+        if paint:
+            marks = [(self._spoken_word_format(), cursor)]
+            if sent_cursor is not None:
+                marks.insert(0, (self._spoken_sentence_format(gran), sent_cursor))
+            for fmt, span in marks:
+                sel = QTextEdit.ExtraSelection()
+                sel.format = fmt
+                sel.cursor = span
+                selections = selections + [sel]
+        self.editor.setExtraSelections(selections)
 
         # Move the (caret-invisible) text cursor to the spoken word so the
         # reading ruler and the resume point track it, then keep the word in a
@@ -392,13 +412,17 @@ class PlaybackMixin:
         # highlight_color never showed — every word lit up in the theme's
         # `sel` purple no matter what Preferences said.
         caret = QTextCursor(doc_obj)
-        caret.setPosition(char_pos)
+        caret.setPosition(spoken_pos)
         self.editor.setTextCursor(caret)
         if self.settings.get("qt_autoscroll", True):
-            self._scroll_read_word_into_view(char_pos)
+            self._scroll_read_word_into_view(spoken_pos)
 
-        # Status bar: word text + reading progress.
-        if self.doc and word_idx < len(self.doc.word_map):
+        # Status bar: word text + reading progress, unless the speech service
+        # has just said something there.
+        held = self._speech_message and (
+            self.statusBar().currentMessage() == self._speech_message
+        )
+        if self.doc and word_idx < len(self.doc.word_map) and not held:
             word_text = self.doc.word_map[word_idx].word
             pct = int(100 * word_idx / max(1, len(self.doc.word_map)))
             self.statusBar().showMessage(

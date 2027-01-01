@@ -34,9 +34,9 @@ class DocToolsMixin:
         """Feed the reading-statistics tracker (called by a 1 s QTimer)."""
         try:
             path = self.doc.path if self.doc else ""
-            speaking = self.tts_manager.speaking
+            speaking = self._reading
             wm = getattr(self.doc, "word_map", []) if self.doc else []
-            widx = self.tts_manager.current_word_idx if speaking else -1
+            widx = self._spoken_word if speaking else -1
             self.stats.tick(speaking, path, widx, len(wm))
         except Exception:
             pass

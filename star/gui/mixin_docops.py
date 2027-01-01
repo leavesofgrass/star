@@ -229,6 +229,7 @@ class DocOpsMixin:
             return
         backend_name = "silent" if chosen == "none" else chosen
         self.tts_manager.change_backend(backend_name)
+        self._read_with_new_voice()
         active = self.tts_manager.backend_name
         if chosen == "eloquence" and active != chosen and sys.platform == "win32":
             # Not installed: offer the consent-gated OpenEVV download.
