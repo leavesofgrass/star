@@ -8,7 +8,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [0.1.34] 2026-12-31
 
 These are the changes for 0.1.34. The window and the terminal app now read
 through one new speech core, and the highlight paints the word being heard.
