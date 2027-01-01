@@ -172,7 +172,8 @@ auto-selected); third-party backends should also use **≥ 100**.
 
 Two class attributes tell star whether your engine reports the words it speaks.
 Both are `False` by default. An engine that sets neither works as it is: star
-moves the highlight on a timer, at the reading rate.
+moves the highlight on a timer, at your engine's real rate where it can be known
+(see `effective_wpm()` below), and at the reading rate otherwise.
 
 - **`emits_word_events`** (default `False`): set it to `True` when `speak()`
   calls `on_word(offset, length)` for each spoken word. `offset` and `length`
@@ -183,8 +184,8 @@ moves the highlight on a timer, at the reading rate.
   highlight within one word of the last event, instead of four. It has no effect
   without `emits_word_events`.
 
-The timer runs in every case and starts when `speak()` returns, so play the
-audio on a thread of your own:
+star calls `speak()` on its speech thread, which can do nothing else until
+`speak()` returns, so play the audio on a thread of your own:
 
 ```python
 import threading
@@ -214,9 +215,9 @@ class MyTimedBackend(MyBackend):
 
 star's speech service (`star.tts.manager.SpeechService`) gives your engine one
 sentence at a time, 400 characters at most, and the next one after `on_done()`.
-To pause, it stops your engine, and it resumes by speaking the rest of the
-sentence from the last word heard. Two attributes tell it that your engine can
-do better. star's two interfaces do not use the service yet.
+Both of star's interfaces read through it. To pause, it stops your engine, and
+it resumes by speaking the rest of the sentence from the last word heard. Two
+attributes tell it that your engine can do better.
 
 - **`can_pause`** (default `False`): your engine's `pause()` and `resume()` hold
   the speech and go on from the same place. The service then calls them.

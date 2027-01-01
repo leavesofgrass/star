@@ -401,7 +401,7 @@ trigger it).
 | Slow down (−20 wpm) | (Playback toolbar) | `Ctrl+-` | `M-x rate-down` (`-`) |
 | Play from cursor / selection | Speech ▸ Play from Cursor | `Ctrl+Space` | `Enter` / `Ctrl+Space` |
 | Cycle speed preset | — | — | `M-x speed <name>` (`F8`) |
-| Toggle SSML prosody | — | `Ctrl+Alt+Y` | `M-x ssml` |
+| Toggle SSML prosody (changes nothing in this version) | — | `Ctrl+Alt+Y` | `M-x ssml` |
 | Choose TTS engine | Speech ▸ Choose TTS Engine… | `Ctrl+Shift+G` | `M-x tts-backend` |
 | Choose voice | Speech ▸ Choose Voice… | `Ctrl+Shift+V` | `M-x tts-voice` (`Ctrl+T`) |
 | Voice Manager (filter/preview/favorite/download) | Speech ▸ Voice Manager… | `F4` | — |
@@ -524,7 +524,7 @@ off with the `qt_ctrl_pause` setting.
 | Choose voice | `Ctrl+Shift+V` | `Ctrl+T` |
 | Pronunciation lexicon | `Ctrl+Shift+I` | `M-x pron-add` / `pron-list` |
 | Speech Cursor mode | `Tab` | `Tab` |
-| Toggle SSML prosody | `Ctrl+Alt+Y` | `M-x ssml` |
+| Toggle SSML prosody (changes nothing in this version) | `Ctrl+Alt+Y` | `M-x ssml` |
 | Cycle speed preset | — | `F8` |
 
 Walkthrough: [`docs/examples/gui/read-aloud`](examples/gui/read-aloud).
@@ -830,7 +830,7 @@ complete.
 | `tts-backend` | Switch TTS engine at runtime (`pyttsx3`/`eloquence`/`espeak`/`piper`/`dectalk`/`none`) |
 | `highlight-granularity word\|sentence\|both` | Highlight the spoken word, the whole sentence, or both |
 | `tts-voice` | Open the interactive voice picker (same as `Ctrl+T`) |
-| `ssml-on` / `ssml-off` | Enable/disable SSML prosody markup |
+| `ssml-on` / `ssml-off` | Save the SSML setting on or off; it changes nothing in this version |
 | `speed <name>` | Apply a named speed preset: `skim`, `normal`, `study`, `slow` |
 | `preset-add <name>` | Save the current rate as a new speed preset |
 | `preset-list` | List all defined speed presets |

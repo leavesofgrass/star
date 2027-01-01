@@ -366,7 +366,9 @@ clean.
 ## Word highlighting
 
 While TTS is playing, `star` highlights the word currently being spoken and keeps
-it scrolled into view.
+it scrolled into view. The word is bold and its sentence underlined, as well as
+colored, so the highlight never depends on color alone. In the Qt window, bold
+shows as a thin outline on the letters.
 
 Every engine that reports word events feeds them to the highlight; the
 others are paced by a timer. A word event lands on the first word its text
@@ -382,15 +384,17 @@ bracket before the word) still lights its word.
 - **Qt speech** — a word event as each word is spoken, on engines that report
   word progress (Windows and macOS; not speech-dispatcher on Linux, where the
   timer paces it).
-- **pyttsx3** — word-boundary callbacks from the native engine confirm the
-  audio position; a background timer advances the highlight at the configured
-  rate and callbacks correct its estimate. SAPI5's callbacks can lag and burst,
-  so the timer stays the baseline.
-- **DECtalk / Piper / macOS `say`** — no word-level events;
-  star uses the reading rate (wpm) to advance the highlight on a timer.
+- **pyttsx3** — word-boundary callbacks from the native engine move the
+  highlight, and a timer fills the gaps when SAPI5's callbacks lag or burst. A
+  voice that reports only the first word of each sentence is timed from that
+  word.
+- **DECtalk / Piper / macOS `say`** — no word-level events; star advances the
+  highlight on a timer, at the voice's real speed. star measures that speed
+  once for each voice and rate, by rendering a sentence to a file without
+  playing it.
 
-**Granularity (word / sentence / both):** by default the single spoken word is
-highlighted. Switch to **sentence** highlighting (the whole current sentence is
+**Granularity (word / sentence / both):** by default only the spoken word is
+colored. Switch to **sentence** highlighting (the whole current sentence is
 banded) or **both** (a soft sentence band with the current word on top) in
 **Edit ▸ Preferences… (Ctrl+,)** — or the live-tuning **Tune Karaoke
 Highlight…** dialog in the Command Palette (F2) — or with
@@ -408,16 +412,18 @@ in a steady middle reading band (~40% down the viewport) rather than letting it
 drift to the bottom edge, so there is always already-read context above and
 upcoming text below. Controlled by the `qt_autoscroll` setting (on by default).
 
-**Highlight timer and pacing:** the highlight timer paints the first word at
-once, then steps once per word at `highlight_speed × tts_rate`, and stops at the
-end of the document's words. With word events arriving, the timer's estimate is
-pulled back to the last confirmed word, and a *pacing guard* keeps it no more
-than **4 words ahead** of that word for pyttsx3 (SAPI5 callbacks can arrive 1–3
-words late or stop entirely), or **1 word** for engines whose events follow the
-audio (Eloquence, in-process eSpeak-NG, Qt speech). After **1.5 seconds**
-without an event the timer holds at the pacing cap (the engine is mid-pause);
-only after **~6 seconds** with no events is the stream deemed dead and the
-timer runs freely so the highlight never freezes.
+**Highlight timer and pacing:** star reads a sentence at a time, and the timer
+starts again with each one. With an engine that reports no words, it paints the
+first word at once, then steps once per word at `highlight_speed` times the
+voice's real speed (or `tts_rate`, where star cannot measure the voice).
+
+With word events arriving, the events lead. star waits up to **0.75 seconds**
+for the first one, and after each event the highlight stays on its word for
+**1.5 seconds**. If no new event has come by then, the timer steps on, but no
+more than **4 words** past the last event for pyttsx3 (SAPI5 callbacks can
+arrive late or stop entirely), or **1 word** for engines whose events follow the
+audio (Eloquence, in-process eSpeak-NG, Qt speech). Only after **6 seconds**
+with no events does the timer run freely, so the highlight never freezes.
 
 **Word-position map:** at load time star builds a map linking every TTS word to
 its display line and column, using a monotonically advancing, column-aware search
@@ -1463,7 +1469,7 @@ State changes are **spoken without moving focus**, using Qt's live-region
 mechanism (`QAccessible` `Announcement` events — the Qt equivalent of an ARIA
 live region). A blind user driving the app with NVDA / JAWS / Orca hears:
 
-- **playback** transitions — "Playing", "Paused", "Stopped";
+- **playback** transitions — "Playing", "Paused", "Resumed", "Stopped";
 - **document load** — "Loaded ⟨title⟩";
 - **theme changes** — "Theme: ⟨name⟩";
 - **find results** — the live "N of M" / "No matches" count as you search;

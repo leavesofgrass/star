@@ -66,9 +66,9 @@ Many of these settings are exercised in the [`docs/examples/`](examples/).
 | `highlight_color` | `"cyan"` | TTS word highlight color (any Qt/CSS color name or `#rrggbb`) |
 | `sentence_highlight_color` | `""` | Sentence-band color in the `both` highlight granularity; empty = follow the theme's selection color (pickable in **Edit ▸ Preferences… (Ctrl+,)**, or live via the Command Palette (F2) **Tune Karaoke Highlight…**) |
 | `highlight_style` | `"background"` | Qt karaoke highlight style: `background` (filled), `underline`, `box` (wavy underline), `bold`, `color` (colored text) |
-| `highlight_lead_words` | `0` | Qt only: words the visual highlight leads (`+`) or lags (`-`) the audio; `0` paints the word being heard, `1` the word after it |
+| `highlight_lead_words` | `0` | Words the visual highlight leads (`+`) or lags (`-`) the audio; `0` paints the word being heard, `1` the word after it |
 | `highlight_granularity` | `"word"` | Highlight by `word`, whole `sentence` (less flicker), or `both` (sentence band + word) |
-| `highlight_speed` | `1.0` | Highlight timer speed as a fraction of `tts_rate`; `1.0` = match speech exactly. The pacing guard caps how far the timer can lead confirmed audio, so values above `1.0` do not cause runaway drift. |
+| `highlight_speed` | `1.0` | Highlight timer speed as a fraction of the voice's own speed; `1.0` = match speech. star measures that speed where the engine can render to a file, and takes `tts_rate` otherwise. With an engine that reports its words, the timer stays within a few words of the last one, so values above `1.0` do not cause runaway drift. |
 | `recent_files` | `[]` | Recently opened files (populated automatically) |
 | `last_path` | `""` | Path/URL of the most recently opened document (populated automatically) |
 | `recent_files_limit` | `20` | Maximum entries in the recent files list |
@@ -139,9 +139,9 @@ Many of these settings are exercised in the [`docs/examples/`](examples/).
 | `expand_abbreviations` | `true` | Expand common abbreviations before TTS |
 | `abbrev_expansions` | `{}` | Custom abbreviation overrides |
 | `table_reading_mode` | `"structured"` | Table TTS: `structured`, `flat`, `skip` |
-| `use_ssml` | `false` | Wrap TTS text in SSML for prosody (pyttsx3/eSpeak) |
-| `ssml_sentence_pause_ms` | `350` | SSML pause after sentence-ending punctuation |
-| `ssml_clause_pause_ms` | `150` | SSML pause after clause punctuation |
+| `use_ssml` | `false` | Changes nothing in this version: both interfaces read plain text. star still saves the setting. For pauses, use the three `pause_*_ms` settings below |
+| `ssml_sentence_pause_ms` | `350` | Changes nothing in this version, like `use_ssml` |
+| `ssml_clause_pause_ms` | `150` | Changes nothing in this version, like `use_ssml` |
 | `pause_heading_ms` | `400` | Pause after a heading, in milliseconds at 265 words per minute; shorter at faster rates. `0` to `3000`; `0` is off |
 | `pause_paragraph_ms` | `300` | The same after a paragraph |
 | `pause_list_item_ms` | `150` | The same between list items |

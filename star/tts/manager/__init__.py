@@ -21,7 +21,8 @@ flat module exposed) resolves unchanged.
 
 Beside it is :class:`SpeechService` (``_service.py``), which reads a document
 aloud through the engine a ``TTSManager`` has chosen, and says where the voice
-is.  The user interfaces still use ``TTSManager.speak()`` and its timer.
+is.  Both user interfaces speak only through it; nothing in star calls
+``TTSManager.speak()`` and its timer any more.
 """
 from ..._runtime import *  # noqa: F401,F403
 from ...settings import Settings
