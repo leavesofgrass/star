@@ -11,7 +11,7 @@ engine:
 * the WAV helpers (``_wav_duration_seconds`` / ``_apply_wav_adjustments`` /
   ``_convert_audio_format``),
 * backend-local logic that needs no native library: Piper model resolution,
-  eSpeak chunking, Coqui's player command, DECtalk voice/markup mapping, and
+  eSpeak chunking, the WAV player command, DECtalk voice/markup mapping, and
 * :class:`TTSManager` backend selection and default-voice resolution.
 
 The real engine backends are **never constructed** here.  Several of them load
@@ -380,32 +380,32 @@ def test_piper_config_for_finds_sidecar(tmp_path, monkeypatch):
 
 
 # ============================================================================
-# CoquiBackend._player_cmd  (static, platform-dependent)
+# player_cmd  (platform-dependent; nothing here starts a player)
 # ============================================================================
 
 
 def test_player_cmd_windows(monkeypatch):
     monkeypatch.setattr(tts.sys, "platform", "win32")
-    cmd = tts.CoquiBackend._player_cmd("C:\\tmp\\a.wav")
+    cmd = tts.player_cmd("C:\\tmp\\a.wav")
     assert cmd[0] == "powershell"
     assert any("a.wav" in part for part in cmd)
 
 
 def test_player_cmd_macos(monkeypatch):
     monkeypatch.setattr(tts.sys, "platform", "darwin")
-    assert tts.CoquiBackend._player_cmd("/tmp/a.wav") == ["afplay", "/tmp/a.wav"]
+    assert tts.player_cmd("/tmp/a.wav") == ["afplay", "/tmp/a.wav"]
 
 
 def test_player_cmd_linux_prefers_available_player(monkeypatch):
     monkeypatch.setattr(tts.sys, "platform", "linux")
     monkeypatch.setattr(tts.shutil, "which", lambda p: "/usr/bin/aplay" if p == "aplay" else None)
-    assert tts.CoquiBackend._player_cmd("/tmp/a.wav") == ["aplay", "/tmp/a.wav"]
+    assert tts.player_cmd("/tmp/a.wav") == ["aplay", "/tmp/a.wav"]
 
 
 def test_player_cmd_linux_ffplay_gets_flags(monkeypatch):
     monkeypatch.setattr(tts.sys, "platform", "linux")
     monkeypatch.setattr(tts.shutil, "which", lambda p: "/usr/bin/ffplay" if p == "ffplay" else None)
-    assert tts.CoquiBackend._player_cmd("/tmp/a.wav") == [
+    assert tts.player_cmd("/tmp/a.wav") == [
         "ffplay", "-nodisp", "-autoexit", "/tmp/a.wav"
     ]
 
@@ -413,7 +413,47 @@ def test_player_cmd_linux_ffplay_gets_flags(monkeypatch):
 def test_player_cmd_linux_none_when_no_player(monkeypatch):
     monkeypatch.setattr(tts.sys, "platform", "linux")
     monkeypatch.setattr(tts.shutil, "which", lambda p: None)
-    assert tts.CoquiBackend._player_cmd("/tmp/a.wav") is None
+    assert tts.player_cmd("/tmp/a.wav") is None
+
+
+class _SyncThread:
+    """threading.Thread stand-in that runs its target inside start()."""
+
+    def __init__(self, target, daemon=None):
+        self._target = target
+
+    def start(self):
+        self._target()
+
+
+@pytest.mark.parametrize("player", ["paplay", None])
+def test_piper_plays_its_wav_with_the_shared_player(tmp_path, monkeypatch, player):
+    """Piper hands the file it made to player_cmd's player, waits for it and
+    reports done; with no player it still reports done.  The process start is
+    a stub, so nothing plays."""
+    model = tmp_path / "voice.onnx"
+    model.write_bytes(b"model")
+    monkeypatch.setattr(tts.sys, "platform", "linux")
+    monkeypatch.setattr(tts.shutil, "which", lambda p: p if p == player else None)
+    monkeypatch.setattr(tts.piper.threading, "Thread", _SyncThread)
+    made, started, done = [], [], []
+
+    class _Player:
+        def __init__(self, cmd, **_kwargs):
+            assert made and made[0] == cmd[-1]  # the file exists by now
+            started.append(cmd)
+
+        def wait(self):
+            started.append("waited")
+
+    monkeypatch.setattr(tts.piper.subprocess, "Popen", _Player)
+    backend = tts.PiperBackend(voice=str(model))
+    backend._bin = "piper"
+    monkeypatch.setattr(backend, "_synth", lambda _text, wav: made.append(wav))
+    backend.speak("Hello.", on_done=lambda: done.append(True))
+    assert started == ([[player, made[0]], "waited"] if player else [])
+    assert done == [True]
+    assert backend.speaking is False
 
 
 # ============================================================================

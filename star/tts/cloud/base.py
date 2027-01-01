@@ -24,7 +24,7 @@ import urllib.error  # noqa: F401  (urllib.request is star-imported, .error is n
 
 from ..._runtime import *  # noqa: F401,F403
 from ..base import TTSBackend
-from ..coqui import CoquiBackend  # reused only for its cross-platform WAV player
+from ..audio import player_cmd
 
 # Cloud voices are opt-in only.  ``priority`` orders auto-selection lowest-first,
 # so this deliberately-high value sorts cloud engines *last* — well after every
@@ -225,7 +225,7 @@ class CloudBackend(TTSBackend):
                 with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
                     tmp.write(audio)
                     tmp_path = tmp.name
-                cmd = CoquiBackend._player_cmd(tmp_path)
+                cmd = player_cmd(tmp_path)
                 if cmd and not self._stop_flag.is_set():
                     self._play_proc = subprocess.Popen(
                         cmd,

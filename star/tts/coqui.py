@@ -1,7 +1,7 @@
 """CoquiBackend (neural TTS)."""
 from .._runtime import *  # noqa: F401,F403
 from .base import TTSBackend
-from .audio import _apply_wav_adjustments
+from .audio import _apply_wav_adjustments, player_cmd
 
 
 class CoquiBackend(TTSBackend):
@@ -70,26 +70,6 @@ class CoquiBackend(TTSBackend):
             gpu=gpu,
         )
 
-    @staticmethod
-    def _player_cmd(wav_path: str) -> Optional[List[str]]:
-        """Return a platform-appropriate command to play a WAV file."""
-        if sys.platform == "win32":
-            return [
-                "powershell",
-                "-NoProfile",
-                "-Command",
-                f"(New-Object System.Media.SoundPlayer '{wav_path}').PlaySync()",
-            ]
-        if sys.platform == "darwin":
-            return ["afplay", wav_path]
-        # Linux: try common players in preference order
-        for player in ("aplay", "paplay", "play", "ffplay"):
-            if shutil.which(player):
-                if player == "ffplay":
-                    return ["ffplay", "-nodisp", "-autoexit", wav_path]
-                return [player, wav_path]
-        return None
-
     # ── TTSBackend interface ────────────────────────────────────────────────
 
     def speak(
@@ -144,7 +124,7 @@ class CoquiBackend(TTSBackend):
                         pass  # adjustments are best-effort
 
                 # Play the WAV file.
-                cmd = self._player_cmd(tmp_path)
+                cmd = player_cmd(tmp_path)
                 if cmd and not self._stop_flag.is_set():
                     self._play_proc = subprocess.Popen(
                         cmd,

@@ -1,4 +1,4 @@
-"""WAV duration, volume adjustment, and format-conversion helpers."""
+"""WAV duration, volume adjustment, playback and format-conversion helpers."""
 from .._runtime import *  # noqa: F401,F403
 
 
@@ -20,6 +20,32 @@ def _apply_wav_adjustments(path: str, volume: float) -> None:
         with wave.open(path, "wb") as wf:
             wf.setparams(params)
             wf.writeframes(frames)
+
+
+def player_cmd(wav_path: str) -> Optional[List[str]]:
+    """Return a platform-appropriate command to play a WAV file.
+
+    Windows plays it through PowerShell's SoundPlayer and macOS through
+    ``afplay``; Linux uses the first player found of aplay, paplay, play (SoX)
+    and ffplay.  Returns None when Linux has none of them.  The command only
+    plays: the caller starts it, waits for it and can stop it.
+    """
+    if sys.platform == "win32":
+        return [
+            "powershell",
+            "-NoProfile",
+            "-Command",
+            f"(New-Object System.Media.SoundPlayer '{wav_path}').PlaySync()",
+        ]
+    if sys.platform == "darwin":
+        return ["afplay", wav_path]
+    # Linux: try common players in preference order
+    for player in ("aplay", "paplay", "play", "ffplay"):
+        if shutil.which(player):
+            if player == "ffplay":
+                return ["ffplay", "-nodisp", "-autoexit", wav_path]
+            return [player, wav_path]
+    return None
 
 
 def _convert_audio_format(src_wav: str, dest_path: str) -> None:

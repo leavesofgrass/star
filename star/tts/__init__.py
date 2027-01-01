@@ -23,6 +23,7 @@ from .audio import (
     _apply_wav_adjustments,
     _convert_audio_format,
     _wav_duration_seconds,
+    player_cmd,
 )
 from .subtitles import (
     _build_subtitle_cues,
@@ -43,6 +44,7 @@ __all__ = [
     "DECtalkDLLBackend", "DECtalkBackend", "AppleSayBackend",
     "_SCReader", "_piper_voice_dirs", "piper_models",
     "_apply_wav_adjustments", "_convert_audio_format", "_wav_duration_seconds",
+    "player_cmd",
     "_build_subtitle_cues", "_fmt_subtitle_time", "_format_subtitles",
     "_generate_subtitles",
 ]

@@ -2,8 +2,7 @@
 from .._runtime import *  # noqa: F401,F403
 from . import piper_models
 from .base import TTSBackend
-from .audio import _apply_wav_adjustments
-from .coqui import CoquiBackend  # PiperBackend reuses CoquiBackend._player_cmd
+from .audio import _apply_wav_adjustments, player_cmd
 
 
 def _piper_voice_dirs() -> List[Path]:
@@ -161,7 +160,7 @@ class PiperBackend(TTSBackend):
                 if self._stop_flag.is_set():
                     return
                 self._synth(text, tmp_path)
-                cmd = CoquiBackend._player_cmd(tmp_path)
+                cmd = player_cmd(tmp_path)
                 if cmd and not self._stop_flag.is_set():
                     self._play_proc = subprocess.Popen(
                         cmd,
