@@ -142,6 +142,9 @@ Many of these settings are exercised in the [`docs/examples/`](examples/).
 | `use_ssml` | `false` | Wrap TTS text in SSML for prosody (pyttsx3/eSpeak) |
 | `ssml_sentence_pause_ms` | `350` | SSML pause after sentence-ending punctuation |
 | `ssml_clause_pause_ms` | `150` | SSML pause after clause punctuation |
+| `pause_heading_ms` | `400` | Pause after a heading, in milliseconds at 265 words per minute; shorter at faster rates. `0` to `3000`; `0` is off |
+| `pause_paragraph_ms` | `300` | The same after a paragraph |
+| `pause_list_item_ms` | `150` | The same between list items |
 | `speed_presets` | *(see below)* | Named speed presets |
 | `bookmarks` | `{}` | Named bookmarks per document |
 | `reading_positions` | `{}` | Saved reading positions per document |

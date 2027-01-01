@@ -324,6 +324,11 @@ DEFAULTS: Dict[str, Any] = {
     "use_ssml": False,  # wrap TTS text in SSML for better pausing (opt-in)
     "ssml_sentence_pause_ms": 350,  # pause after . ! ?
     "ssml_clause_pause_ms": 150,  # pause after , ; :
+    # Pauses between the parts of a document, in milliseconds at 265 words per
+    # minute; they get shorter as the speech gets faster.  0 to 3000; 0 is off.
+    "pause_heading_ms": 400,  # after a heading
+    "pause_paragraph_ms": 300,  # at a blank line
+    "pause_list_item_ms": 150,  # between two list items
     # Highlight timing (fraction of speech rate the cursor advances at).
     # 1.0 = match speech WPM exactly.  The pacing guard in the highlight timer
     # (capped at _MAX_AHEAD words past the last callback-confirmed position)
