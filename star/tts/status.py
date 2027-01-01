@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Optional, Tuple
 
 __all__ = [
-    "STARTED", "PAUSED", "STOPPED", "FINISHED", "RESTARTED",
+    "STARTED", "PAUSED", "RESUMED", "STOPPED", "FINISHED", "RESTARTED",
     "Position", "Status",
 ]
 
@@ -25,11 +25,14 @@ __all__ = [
 STARTED = "started"
 #: The reading is paused and can resume.
 PAUSED = "paused"
+#: A paused reading goes on.
+RESUMED = "resumed"
 #: The reading was stopped before its end.
 STOPPED = "stopped"
 #: The reading reached its end.
 FINISHED = "finished"
-#: The engine failed and was started again, and the reading goes on.
+#: The engine was started again, after a failure or for a new rate, and the
+#: reading goes on.  After a failure the message says what happened.
 RESTARTED = "restarted"
 
 

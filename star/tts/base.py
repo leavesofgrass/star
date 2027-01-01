@@ -44,6 +44,10 @@ class TTSBackend(abc.ABC):
     #: True when star can add silence to this engine's audio; else it delays the next utterance.
     silence: bool = False
 
+    #: What went wrong, in a few words.  An engine that fails after
+    #: :meth:`speak` has returned sets it and then calls ``on_done``.
+    last_error: str = ""
+
     @abc.abstractmethod
     def available(self) -> bool:
         return False
@@ -69,9 +73,10 @@ class TTSBackend(abc.ABC):
         """Go on from where :meth:`pause` stopped."""
 
     def effective_wpm(self) -> Optional[float]:
-        """Return the measured words per minute at the current voice and rate.
+        """Return the real words per minute at the current voice and rate.
 
-        None when it has not been measured.
+        None when the engine does not know.  The speech service then measures
+        it, if :meth:`export_to_wav` works, or uses the rate that was set.
         """
         return None
 
