@@ -1,4 +1,4 @@
-"""The speech service: what a user interface calls to read a document aloud.
+"""The speech service: what a user interface calls to speak.
 
 :class:`SpeechService` is a thin loop around :class:`~._core.SpeechCore` on one
 thread.  A command goes into a queue and returns at once; what happened comes
@@ -28,7 +28,7 @@ News = Union[Position, Status]
 
 
 class SpeechService:
-    """Reads a document aloud with the engine *manager* has chosen.
+    """Speaks with the engine *manager* has chosen: documents and short texts.
 
     Call every method from the thread the interface runs on.  *on_news* is
     called on the speech thread when :meth:`news` has something; it must only
@@ -50,6 +50,8 @@ class SpeechService:
         self._news: Deque[News] = deque()
         self._readings = itertools.count(1)
         self._wake = threading.Event()
+        #: What :meth:`say` found out about the voice, for the next reading.
+        self._note = ""
         self._closed = False
         self._thread: Optional[threading.Thread] = None
         self._core = SpeechCore(
@@ -66,12 +68,25 @@ class SpeechService:
         ignore those that carry another.
         """
         reading = next(self._readings)
-        note = self._manager.fit_voice()
+        note = self._manager.fit_voice() or self._note
+        self._note = ""
         self._send(lambda: self._core.read(reading, text, start, blocks, note))
         return reading
 
+    def say(self, text: str) -> int:
+        """Speak a short *text* with no highlight, and return its generation.
+
+        It ends the reading.  A later ``say`` or :meth:`read` replaces it, so
+        the text asked for last is the one heard.  The speech rules are not
+        applied to *text*.
+        """
+        reading = next(self._readings)
+        self._note = self._manager.fit_voice() or self._note
+        self._send(lambda: self._core.say(reading, text))
+        return reading
+
     def stop(self) -> None:
-        """Stop the reading."""
+        """Stop the speech, a reading or a short text."""
         self._send(self._core.stop)
 
     def pause(self) -> None:
