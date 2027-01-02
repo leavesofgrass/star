@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Show which optional features are available with ``star --deps``.
 
-star's core runs on the standard library; every extra capability (OCR, offline
+star runs with its base install; every extra capability (OCR, offline
 dictionary, translation, knowledge-graph, speech-to-text, …) is optional. This
 prints a status report of what's installed and what each missing piece unlocks —
 a zero-setup way to see where your install stands.

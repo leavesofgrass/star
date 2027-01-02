@@ -25,7 +25,7 @@ def main() -> int:
     # touches your real preferences or saved profiles.
     out_dir = Path.cwd() / "out"
     out_dir.mkdir(exist_ok=True)
-    settings_mod.SETTINGS_FILE = out_dir / "machine-a.json"
+    settings_mod.SETTINGS_FILE = out_dir / "machine-a.toml"
 
     # --- "Machine A": save two named profiles, then export them ------------
     settings = Settings()
@@ -48,7 +48,7 @@ def main() -> int:
     print()
 
     # --- "Machine B": import the file into a fresh settings store ----------
-    settings_mod.SETTINGS_FILE = out_dir / "machine-b.json"
+    settings_mod.SETTINGS_FILE = out_dir / "machine-b.toml"
     fresh = Settings()
     envelope = json.loads(dest.read_text(encoding="utf-8"))
     imported, dropped = _import_profiles(fresh, envelope)

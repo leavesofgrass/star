@@ -381,7 +381,7 @@ subfolders for the engines you actually want. Run `star --deps` (and try
 |---|---|
 | Linux | `curses` is built into the standard library. No extra terminal package needed. |
 | macOS | `curses` is built in. Native speech works out of the box via the `say` command (Apple voices incl. Eloquence). |
-| Windows | TUI mode requires `windows-curses` (`pip install windows-curses`). The Qt GUI works without it. |
+| Windows | TUI mode uses `windows-curses`, which installs with star. The Qt GUI works without it. |
 
 ### Quick install (manual extras)
 

@@ -1,7 +1,8 @@
 """Optional-dependency status reporting — the "what's installed?" harness.
 
-star's defining design rule is that *every* third-party dependency is optional
-and guarded at import time, so the core runs on the standard library alone.
+star's design rule is that third-party dependencies are guarded at import
+time, so a missing one costs a feature and not the whole program.  The wheel
+installs a small base set (see ``pyproject.toml``); the rest are optional.
 This module is the single place that knows the full set of those optional
 dependencies: it maps each guard flag to what the dependency unlocks and how to
 install it, and reports which are currently available.

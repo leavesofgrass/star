@@ -188,7 +188,7 @@ def test_whisper_model_combo_stages_and_writes(window):
 
 
 def test_whisper_model_combo_defaults_to_base_on_unknown(window):
-    """A hand-edited settings.json with an unknown size falls back to base."""
+    """A hand-edited settings.toml with an unknown size falls back to base."""
     window.settings._data["whisper_model"] = "gigantic-v9"
     dlg = _dialog(window)
     assert dlg.whisper_box.currentText() == "base"
