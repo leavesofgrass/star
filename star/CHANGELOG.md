@@ -8,7 +8,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [0.1.35] 2027-01-02
 
 These are the changes for 0.1.35. star's settings move to a file you can read
 and edit, and your notes and reading places get a file of their own.
