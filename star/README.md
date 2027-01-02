@@ -102,7 +102,7 @@ The complete documentation is online at
 | [Installation](https://github.com/leavesofgrass/star/blob/main/docs/installation.md) | Install, optional packages, native engines, platform notes |
 | [Usage Guide](https://github.com/leavesofgrass/star/blob/main/docs/usage_guide.md) | Running star, the quick command reference, full keyboard map, M-x commands |
 | [Features](https://github.com/leavesofgrass/star/blob/main/docs/features.md) | The complete feature reference |
-| [Configuration](https://github.com/leavesofgrass/star/blob/main/docs/configuration.md) | Every `settings.json` key |
+| [Configuration](https://github.com/leavesofgrass/star/blob/main/docs/configuration.md) | Every setting in `settings.toml` |
 | [Architecture & Contributing](https://github.com/leavesofgrass/star/blob/main/docs/architecture.md) | Package layout, distribution, contributing, tests |
 | [Changelog](CHANGELOG.md) | Full record of changes |
 | [Build guide](https://github.com/leavesofgrass/star/blob/main/BUILD.md) | Building the cross-platform wheel and the self-contained Windows `star.exe` |

@@ -105,7 +105,7 @@ The `Pillow (video frame renderer)` row will show ✓ or × and the install hint
 
 ## Settings reference
 
-Video-export settings live under the `"video"` key in `settings.json`:
+Video-export settings live under `[star.video]` in `settings.toml`:
 
 | Key | Default | Description |
 |---|---|---|
@@ -115,12 +115,13 @@ Video-export settings live under the `"video"` key in `settings.json`:
 | `subtitles` | `"soft"` | `"soft"` = embed SRT as a muxed subtitle track selectable in the player; `"none"` = no subtitle track |
 | `last_export_dir` | `""` | Remembered last export directory (updated automatically) |
 
-Edit these in `settings.json` (`M-x settings` shows its location).
+Edit these in `settings.toml` (`M-x settings` shows its location).
 
 ### Resolution
 
-```json
-"video": { "resolution": "1920x1080" }
+```toml
+[star.video]
+resolution = "1920x1080"
 ```
 
 Common values: `"1280x720"` (720p, default), `"1920x1080"` (1080p),
@@ -159,7 +160,7 @@ bitmap font.
 **Video has no audio** — the WAV synthesis step failed silently. Check that the
 active TTS backend can produce audio (`M-x export-audio` is a simpler test).
 
-**Subtitle track missing in the player** — make sure `"subtitles": "soft"` is
+**Subtitle track missing in the player** — make sure `subtitles = "soft"` is
 set and the player supports embedded MP4 subtitles (VLC, mpv, and most modern
 players do). Some players require you to enable the track explicitly.
 

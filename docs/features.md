@@ -509,7 +509,7 @@ across spoken tokens by length); no external tools are required.
 - **Dashboard:** **Tools → Reading Statistics…** (`Ctrl+Shift+S`) or `M-x
   reading-stats` — overall totals, current document progress, and a **most-read**
   list.
-- **Storage:** `settings.json` under `reading_stats`, flushed periodically and on
+- **Storage:** `reading_data.json` under `reading_stats`, flushed periodically and on
   exit.
 
 ### Sync without losing work (conflict merge)
@@ -573,7 +573,7 @@ one step.
   (`Ctrl+Shift+Y`), plus Export/Import Profiles….
 - **TUI:** `M-x profile-save <name>`, `profile-load <name>`, `profile-list`,
   `profile-delete <name>`.
-- **Storage:** `settings.json` under `profiles`.
+- **Storage:** `settings.toml` under `[star.profiles]`.
 
 ---
 
@@ -587,8 +587,8 @@ Map any term to a spoken form so it is read correctly on **every** backend.
 - **How it works:** whole-word, case-insensitive matching; longer terms win;
   overrides are applied **first**, before abbreviation expansion and number
   normalization. Example: `CHF → congestive heart failure`.
-- **Storage:** `settings.json` under `pronunciations`; `use_pronunciations`
-  toggles the feature.
+- **Storage:** `settings.toml` under `[normalization.pronunciations]`;
+  `use_pronunciations` under `[normalization]` toggles the feature.
 
 ---
 
@@ -598,7 +598,7 @@ Select any passage and highlight it in yellow, green, cyan, pink, or orange via
 the **Highlight toolbar button** or the **Annotate** menu (`Ctrl+Shift+1` …
 `Ctrl+Shift+5`; clear all with `Ctrl+Shift+0`).
 
-Highlights are saved per document path in `settings.json` under `user_highlights`
+Highlights are saved per document path in `reading_data.json` under `user_highlights`
 and restored when the file is reopened. They are rendered with
 `QTextEdit.setExtraSelections()` so they do not modify the document or interfere
 with the TTS word highlight; PDF export bakes them into the output.
@@ -620,7 +620,7 @@ re-rendering).
   annotations-search`, `annotation-goto <n>`, `annotation-delete <n>`,
   `annotations-export`.
 
-Notes persist per-document in `settings.json` under `annotations` (each carries
+Notes persist per-document in `reading_data.json` under `annotations` (each carries
 both a Qt `char_pos` and a `word_idx`, so a note created in one interface
 navigates correctly in the other).
 
@@ -656,7 +656,7 @@ model that replaced SM-2 in Anki 23.10. Each card carries a *stability* (days
 until recall probability falls to the target) and a *difficulty* (1–10); each
 review updates both and sets the next interval so retrievability decays back to a
 target retention (default 90%). The scheduler is pure, deterministic, and stored
-as plain JSON in settings, so a card's state round-trips through `settings.json`
+as plain JSON, so a card's state round-trips through `reading_data.json`
 and the `.star/` sidecars. A documented SM-2 fallback is available for reference.
 
 ### Reviewing in the app
@@ -700,7 +700,7 @@ remains the source of truth.
 ## Citation manager (Qt GUI)
 
 A lightweight citation library lives in the **Study** menu, shared across all
-documents (stored under `citations` in `settings.json`).
+documents (stored under `citations` in `reading_data.json`).
 
 - **Import…** — read references from BibTeX (`.bib`), RIS (`.ris`), or CSL-JSON
   (`.json`).
@@ -987,9 +987,10 @@ from the official liblouis release. Never `pip install louis`: the PyPI package
 of that name is unrelated to liblouis. See
 [Installation](installation.md#external-binary-dependencies).
 
-```json
-"braille_grade2": true,
-"braille_table": "en-ueb-g2.ctb"
+```toml
+[star]
+braille_grade2 = true
+braille_table = "en-ueb-g2.ctb"
 ```
 
 When `braille_grade2` is enabled and the table resolves, star uses liblouis; any
@@ -1037,7 +1038,7 @@ and directory entries are filtered out automatically.
 
 Each document in the library can carry structured metadata: **title**, **author**,
 **year**, **DOI**, **ISBN**, and **publisher**. Metadata is stored in the
-`"meta"` sub-dict of the library entry and persists in `settings.json`.
+`"meta"` sub-dict of the library entry and persists in `reading_data.json`.
 
 ### Editing metadata
 

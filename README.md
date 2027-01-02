@@ -195,7 +195,7 @@ See the **[full feature reference](docs/features.md)** for everything.
 | **[Usage Guide](docs/usage_guide.md)** | Running star, the **quick command reference**, full keyboard map, M-x commands, CLI options |
 | **[Features](docs/features.md)** | The complete feature reference |
 | **[Knowledge Graph](docs/knowledge-graph.md)** | Typed relations between annotations, concept extraction, graph view, and export |
-| **[Configuration](docs/configuration.md)** | Every `settings.json` key |
+| **[Configuration](docs/configuration.md)** | Every setting in `settings.toml` |
 | **[Architecture & Contributing](docs/architecture.md)** | Package layout, distribution artifacts, contributing, tests |
 | [Changelog](star/CHANGELOG.md) | Full record of changes |
 | [Build guide](star/BUILD.md) | Building the cross-platform wheel and the self-contained Windows `star.exe` / macOS `.app` |

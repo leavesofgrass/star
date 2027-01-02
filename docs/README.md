@@ -12,7 +12,7 @@ the project introduction and quick install, see the root
 | [Knowledge Graph](knowledge-graph.md) | Typed relations between annotations, concept extraction, the interactive graph view, and SVG/PlantUML/DOT/JSON export |
 | [Obsidian Vaults](obsidian.md) | Import an Obsidian vault into the knowledge graph and export the graph back out as linked Markdown notes |
 | [Karaoke Video Export](video-export.md) | Produce a sentence-synchronized karaoke MP4 video from any document |
-| [Configuration](configuration.md) | Every `settings.json` key and its default |
+| [Configuration](configuration.md) | Every setting in `settings.toml`, and its default |
 | [Architecture & Contributing](architecture.md) | Package layout, the `star/gui/` package, distribution artifacts, contributing, and the test suite |
 | [Linux Development Container](docker.md) | Run the test suite on Linux from Windows in Docker, per-agent build folders, and how the suite keeps every write inside the checkout and stays offline |
 | [Developing Plugins](plugins-developing.md) | Writing entry-point plugins that add a TTS voice engine, a new document format, or an export target — the plugin API contract, packaging as a pip distribution, and a copy-me template |

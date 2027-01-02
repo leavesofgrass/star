@@ -1,16 +1,18 @@
 # ⚙️ Configuration
 
-`star` stores preferences in `settings.json`, created automatically on first run.
+`star` keeps your settings in `settings.toml`, a plain text file you can edit,
+and what it gathers while you read in `reading_data.json`. Both are in the same
+folder, and star makes each one when it first has something to save.
 
-**File location:**
+**The folder:**
 
-| Platform | Path |
+| Platform | Folder |
 |---|---|
-| Linux | `~/.config/star/settings.json` |
-| macOS | `~/Library/Application Support/star/settings.json` |
-| Windows | `%APPDATA%\star\settings.json` |
+| Linux | `~/.config/star/` |
+| macOS | `~/Library/Application Support/star/` |
+| Windows | `%APPDATA%\star\` |
 
-Find its exact path from the TUI with `M-x settings` (it prints the location in the status line).
+Find the exact path of `settings.toml` from the TUI with `M-x settings` (it prints the location in the status line).
 Many of these settings are exercised in the [`docs/examples/`](examples/).
 
 > **Optional features install themselves.** Most optional capabilities (neural
@@ -21,10 +23,162 @@ Many of these settings are exercised in the [`docs/examples/`](examples/).
 
 ---
 
+## The settings file
+
+An example:
+
+```toml
+# My reading setup
+settings_version = 3
+
+[speech]
+rate = 300  # for email
+
+[speech.speed_presets]
+skim = 400
+
+[normalization.pronunciations]
+CHF = "congestive heart failure"
+
+[highlight]
+color = "#00ffff"
+
+[display]
+theme = "sepia"
+
+[star]
+tts_volume = 0.8
+pause_heading_ms = 600
+```
+
+- **Only what you changed is written.** A setting that is not in the file has
+  its default, so the file stays short. To go back to a default, take the line
+  out. A named set such as `speed_presets` works the same way: the file holds
+  only the entries that differ.
+- **Your comments are kept.** star changes one setting at a time and leaves
+  every other line as it was: comments, order, and settings it does not know.
+- **Edits count from the next start.** star reads the file when it starts. You
+  may edit it while star is open; star reads it again before each save, and
+  changes only the settings you changed in star.
+- **Text is in quotation marks.** In double quotation marks, a Windows path
+  needs each backslash twice. In single quotation marks it is written as it is:
+  `piper_model = 'C:\voices\ada.onnx'`.
+- **A name with spaces or signs is in quotation marks too,** as in
+  `[star.profiles."Evening reading"]` or `"Ctrl+O" = "Ctrl+Shift+O"`.
+
+### The sections
+
+Seven sections hold the settings that
+[TextWeaver](https://github.com/leavesofgrass/textweaver) has too, under the
+names TextWeaver uses. Each program keeps its own file. Everything else is under `[star]`, with the name in the table
+[below](#all-settings-keys). That table, and the rest of these pages, use
+star's own names. For these 30, write the name in the file:
+
+`[speech]`
+
+- `rate` is `tts_rate`
+- `prefer_voice` is `tts_prefer_voice`
+- `auto_play` is `tts_auto_play`
+- `skip_code` is `tts_skip_code`
+- `latency_offset_ms` is `espeak_highlight_offset_ms`
+- `speed_presets` has the same name
+
+`[normalization]`
+
+- `math` is `normalize_math`
+- `abbreviations` is `expand_abbreviations`
+- `numbers` is `normalize_numbers`
+- `table_mode` is `table_reading_mode`
+- `pronunciations`, `use_pronunciations`, `abbrev_expansions` and
+  `footnote_mode` have the same names
+
+`[highlight]`
+
+- `enabled` is `highlight_current_word`
+- `color` is `highlight_color`
+- `sentence_color` is `sentence_highlight_color`
+- `lead_words` is `highlight_lead_words`
+- `granularity` is `highlight_granularity`
+- `speed` is `highlight_speed`
+
+`[reading]`
+
+- `auto_resume` is `tts_auto_resume`
+- `cursor_follows_speech` is `tui_caret_follow_speech`
+- `nav_history_size` has the same name
+
+`[display]`
+
+- `theme`, `wrap_width`, `tab_width`, `show_line_numbers` and `scroll_margin`
+  have the same names
+
+`[editing]`
+
+- `autosave_recovery` has the same name
+
+`[library]`
+
+- `recent_limit` is `recent_files_limit`
+
+`settings_version` stands at the top of the file, above every section. The
+settings inside a saved profile keep star's own names, such as `tts_rate`.
+
+### When something is wrong with a file
+
+star starts anyway, and says what it found once, at startup:
+
+- **"Damaged settings.toml, line 5."** star uses the defaults, keeps a dated
+  copy beside the file, and saves no settings until you fix the file or move it
+  away. It never writes over a damaged file.
+- **"Cannot open settings.toml."** Another program may be holding it. star uses
+  the defaults and saves no settings until you start it again.
+- **"Wrong value in settings.toml: [speech] rate."** That one setting has its
+  default. The others are used.
+- **"Unknown settings kept in settings.toml: [star] name."** Often a spelling
+  mistake. star leaves the line in the file.
+- **"settings.toml is from a newer star."** star uses what it knows and keeps
+  the rest.
+- **"Damaged reading_data.json."** star keeps a dated copy, and notes and
+  reading places start empty.
+
+If a save fails later, star says "Could not save settings.toml." or "Could not
+save reading_data.json." once. The reason is in the log.
+
+### The reading data file
+
+`reading_data.json` holds nine things, and no settings: `reading_positions`,
+`bookmarks`, `annotations`, `user_highlights`, `reading_stats`, `library`,
+`recent_files`, `last_path` and `citations`. Close star before you edit this
+file by hand, since star writes it whole.
+
+---
+
+## Coming from `settings.json`
+
+star 0.1.34 and earlier kept everything in one file, `settings.json`. The first
+time a newer star starts, it makes `settings.toml` and `reading_data.json` from
+it, checks both, and says "Settings are now in settings.toml." Your
+`settings.json` stays where it is, and star never changes it again.
+
+If the new files cannot be made, star says "Settings not converted. Still using
+settings.json.", works as before, and tries again at the next start.
+
+**Going back to 0.1.34.** It still finds `settings.json`, and it runs. But that
+file has nothing you changed after the update, and that includes new notes,
+highlights and reading places. Those stay in the new files.
+
+**With TextWeaver.** TextWeaver reads star's new files from beta 9. An older
+TextWeaver imports the old `settings.json`, so it does not see what you changed
+after the update.
+
+---
+
 ## All settings keys
 
-`tui_*` keys configure the terminal UI and are set from the config file or
-`M-x settings` only — they have no control in the GUI's Preferences dialog.
+`tui_*` keys configure the terminal UI and are set from the settings file only
+— they have no control in the GUI's Preferences dialog.
+
+The nine keys of `reading_data.json` are in this table too.
 
 | Key | Default | Description |
 |---|---|---|
@@ -158,17 +312,16 @@ Many of these settings are exercised in the [`docs/examples/`](examples/).
 
 Default speed presets:
 
-```json
-"speed_presets": {
-  "skim": 350,
-  "normal": 265,
-  "study": 200,
-  "slow": 150
-}
+```toml
+[speech.speed_presets]
+skim = 350
+normal = 265
+study = 200
+slow = 150
 ```
 
 eSpeak-NG highlight timing offset (advanced): `espeak_highlight_offset_ms`
-(default `120`) nudges the in-process eSpeak highlight to compensate for
+(default `120`; `latency_offset_ms` under `[speech]` in the file) nudges the in-process eSpeak highlight to compensate for
 audio-output latency — raise it if highlights lead the speech, lower it toward
 `0` if they lag.
 

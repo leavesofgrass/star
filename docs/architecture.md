@@ -25,7 +25,8 @@ that ships in every distribution form.
 | Module | Responsibility |
 |---|---|
 | `star/_runtime.py` | Foundational shared state: stdlib imports, vendored-tool wiring, optional-dependency detection, app metadata (`__version__`) and config paths. Re-exported wholesale via `from ._runtime import *`. |
-| `star/settings.py` | Persistent settings store and defaults. |
+| `star/settings.py` | The settings and their defaults, kept in `settings.toml`; notes, highlights and reading places, kept in `reading_data.json`; and the one-time upgrade steps. |
+| `star/settingsfile.py` | Reads and edits one program's TOML settings file: a small TOML writer, and an editor that changes one setting and keeps every other byte. Standard library only, and it imports nothing from star. |
 | `star/ttstext/` | What star says for a document, as a **package**: Markdown stripping, abbreviation/number/date/math normalization, table narration, and SSML/DECtalk markup. `narration.py` plans a reading: one utterance per sentence, each tied to its place in the document, with the pauses between them. |
 | `star/markup/` | Lightweight markup → Markdown converters (AsciiDoc, Creole, MediaWiki, Org, reStructuredText, Textile, LaTeX) and the Pandoc bridge — a behaviour-identical split of the former `markup.py`; the public API is unchanged. |
 | `star/documents/` | Document model and the multi-format loaders (PDF, EPUB, DOCX, …), plus format dispatch and the entry-point `FormatHandler`s. One module per binary container, all stdlib-only: `ole.py` (CFB reader; legacy DOC/PPT), `ooxml.py` (DOCX/PPTX without python-docx/pptx), `odf.py` (ODP, flat ODF), `rtf.py` (RTF, Write), `fb2.py`, `mobi.py` (PalmDOC/HUFF), `chm.py` (ITSS + LZX), `winhelp.py` (`|TOPIC` walker), `daisy.py` (OPF / `ncc.html` / zip), `audio.py` (MP4/ID3 chapters), `comics.py`, `manpage.py` (roff). |
@@ -231,7 +232,7 @@ one build serves macOS, Linux, and Windows.
 | [`docs/installation.md`](installation.md) | Requirements, PyPI / wheel / zipapp install, optional packages, native engines |
 | [`docs/usage_guide.md`](usage_guide.md) | Running star, the quick command reference, keyboard map, M-x commands, CLI options |
 | [`docs/features.md`](features.md) | The complete feature reference |
-| [`docs/configuration.md`](configuration.md) | Every `settings.json` key |
+| [`docs/configuration.md`](configuration.md) | Every setting in `settings.toml` |
 | [`docs/architecture.md`](architecture.md) | This file |
 | [`star/CHANGELOG.md`](../star/CHANGELOG.md) | Full record of changes |
 | [`star/BUILD.md`](../star/BUILD.md) | Building the wheel (primary) and the self-contained `star.exe` |

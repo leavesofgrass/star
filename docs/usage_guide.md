@@ -348,7 +348,7 @@ time (pagination) so the first page appears almost instantly instead of after a
 multi-second layout.
 
 1. Pagination is **opt-in**. Turn it on by setting **`qt_paginate_large_docs`**
-   to `true` in `settings.json` (find its path with **`M-x settings`**, or **Tools**
+   to `true` under `[star]` in `settings.toml` (find its path with **`M-x settings`**, or **Tools**
    in the TUI).
 2. Once enabled, it engages **automatically** only when a document is very large
    (past roughly 60,000 words) — smaller documents render whole as before.
@@ -905,7 +905,7 @@ complete.
 | `help` | Open the built-in help manual |
 | `about` | Version, author, and license |
 | `license` | Full GPL v3 license text |
-| `settings` | Show the path of `settings.json` |
+| `settings` | Show the path of `settings.toml` |
 | `quit` | Exit `star` |
 
 All standard Emacs line-editing keys work inside the minibuffer (`C-a`, `C-e`,

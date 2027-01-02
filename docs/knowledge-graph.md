@@ -24,7 +24,7 @@ sources, this surfaces contradictions, lines of support, and citation chains tha
 are invisible in a flat notes list — and exports to formats other graph tools can
 consume.
 
-Nodes and edges live inside your existing `settings.json` (each annotation gains
+Nodes and edges live with your notes in `reading_data.json` (each annotation gains
 a stable `id` and an optional `relations` list), so the graph is just a view over
 notes you already have. Nothing breaks if you never use it: annotations without
 ids or relations work exactly as before.
@@ -65,7 +65,7 @@ an optional free-text label.
 
 - **Qt GUI:** select the source note, **Graph ▸ Edit Relations…**, choose the
   edge to delete.
-- **TUI:** edit `settings.json` directly, or remove and re-add via
+- **TUI:** close star and edit `reading_data.json`, or remove and re-add via
   `graph-add-relation` (a dedicated delete prompt is GUI-only for now).
 
 ---
