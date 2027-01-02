@@ -63,7 +63,7 @@ star --tui           # force the terminal UI (headless / text-only)
 
 ### Optional features
 
-**star runs out of the box** on nothing but the Python standard library, and
+**star runs out of the box** with its base install, and
 **grows on demand — no `pip install` step anywhere.** Whenever you reach for a
 feature that needs an add-on (OCR, offline dictionary, summarize, translate,
 knowledge-graph extras, dictation, …), star offers to **download it in the
@@ -106,7 +106,7 @@ notes) are in the **[Installation guide](docs/installation.md)**.
 
 ### 📖 Reading almost anything
 
-- **Every format the Paperback reader opens, on the standard library alone:**
+- **Every format the Paperback reader opens:**
   PDF (incl. OCR), Word/PowerPoint (DOCX/DOCM, PPTX, and the legacy binary
   DOC/PPT), OpenDocument (ODT/ODP and flat XML), RTF and Windows Write, EPUB,
   FictionBook, MOBI/Kindle, CHM and WinHelp help files, DAISY 3 packages and
@@ -169,9 +169,8 @@ notes) are in the **[Installation guide](docs/installation.md)**.
 
 ### 🧰 Sturdy by design
 
-- **Runs on the standard library alone** — every third-party dependency is
-  optional and guarded, and add-ons arrive through the one-click
-  optional-features flow above.
+- **Runs with its base install** — extra packages are optional and guarded,
+  and add-ons arrive through the one-click optional-features flow above.
 - **Sync without losing work:** reading progress and annotations from two
   machines *merge* instead of last-write-wins — position resolves by a policy
   you pick, notes union by id.

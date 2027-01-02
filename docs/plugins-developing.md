@@ -292,7 +292,7 @@ build-backend = "setuptools.build_meta"
 name = "star-demo-format"
 version = "0.1.0"
 description = "Example star plugin: a FormatHandler for the .demo format"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = ["star-reader>=0.1.16"]
 
 [project.entry-points."star.formats"]

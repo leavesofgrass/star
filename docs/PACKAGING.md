@@ -174,8 +174,8 @@ Set these under **Settings → Secrets and variables → Actions**:
 - `ENABLE_PYPI = true` — the PyPI trusted-publisher jobs (already documented in
   [RELEASING.md](RELEASING.md); unchanged by this work).
 - `ENABLE_GPG_SIGNING = true` — turn on `sign-artifacts`.
-- `ENABLE_INSTALLERS = true` — turn on all three native installers on every tag
-  (or leave unset and trigger them per-run via the `build_installers` dispatch
+- `ENABLE_INSTALLERS = true` — also build the Windows NSIS installer on every tag
+  (or leave unset and trigger it per-run via the `build_installers` dispatch
   input).
 
 **Secrets**

@@ -41,8 +41,7 @@ star --deps          # show which optional features are installed
 ```
 
 Add optional features with extras — `pip install "star-reader[all]"` for the
-full feature set (everything except the speech-to-text dictation stack, which is
-`[transcribe]` — faster-whisper, ~140 MB), or groups like
+full feature set, dictation included (only `[ner]` is separate), or groups like
 `star-reader[translate,vocab]`. Full
 instructions (wheel, single-file `star.pyz`, native engines, per-platform notes)
 are in the
@@ -53,7 +52,8 @@ are in the
 ## ✨ Highlights
 
 - **Reads aloud with live word highlighting** in both the Qt GUI and the terminal
-  TUI — the highlight follows the *audio*, not a timer.
+  TUI — the highlight follows the *audio* where the engine reports words;
+  otherwise a timer paces it.
 - **Many TTS engines:** pyttsx3 (SAPI5 / NSSpeechSynthesizer), macOS `say`,
   **Eloquence** (the classic screen-reader voice via open-source OpenEVV on
   Windows, with exact word timing and all eight classic voices — Reed,
@@ -65,7 +65,7 @@ are in the
   Windows Write, EPUB, FictionBook, MOBI/Kindle, CHM and WinHelp help files,
   DAISY 3 packages and DAISY 2.02 books, comic archives, M4B/MP3 audiobook
   chapters, manual pages, HTML, Markdown, spreadsheets, and dozens more —
-  every format the Paperback reader opens, on the standard library alone.
+  every format the Paperback reader opens.
 - **Write, don't just read:** create a document from scratch (**File ▸ New**,
   **Ctrl+N**), format Markdown from an edit-mode toolbar and a **Format** menu
   with full **Undo/Redo**, and **dictate straight into the text** with
@@ -84,8 +84,8 @@ are in the
   Font chooser (OpenDyslexic, Atkinson Hyperlegible, Lexend), syllable
   splitting, a reading ruler, bionic reading, adjustable spacing
   (WCAG 1.4.12), and a translated, RTL-capable interface.
-- **Graceful degradation:** every third-party dependency is optional and guarded,
-  so the core runs on the Python standard library alone.
+- **Graceful degradation:** star runs with its base install. Extra packages are
+  optional and guarded.
 
 Press `F3` (Qt) or `?` (TUI) for the keyboard cheat sheet, and `F2` for the
 command palette.
@@ -105,7 +105,7 @@ The complete documentation is online at
 | [Configuration](https://github.com/leavesofgrass/star/blob/main/docs/configuration.md) | Every setting in `settings.toml` |
 | [Architecture & Contributing](https://github.com/leavesofgrass/star/blob/main/docs/architecture.md) | Package layout, distribution, contributing, tests |
 | [Changelog](CHANGELOG.md) | Full record of changes |
-| [Build guide](https://github.com/leavesofgrass/star/blob/main/BUILD.md) | Building the cross-platform wheel and the self-contained Windows `star.exe` |
+| [Build guide](https://github.com/leavesofgrass/star/blob/main/star/BUILD.md) | Building the cross-platform wheel and the self-contained Windows `star.exe` |
 
 ---
 

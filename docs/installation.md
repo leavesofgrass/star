@@ -2,9 +2,10 @@
 
 **Minimum Python version: 3.11**
 
-`star` runs with nothing beyond the Python standard library. Every optional
-package below unlocks additional file formats or features. Install only what you
-need.
+Installing `star` brings PyQt6, pyttsx3, pdfminer.six, python-docx and
+python-pptx. macOS also gets pyobjc, and Windows gets windows-curses. Everything
+else is optional. The optional packages below unlock additional file formats or
+features. Install only what you need.
 
 - [No Python? Download-and-run builds](#no-python-download-and-run-builds)
 - [Easiest: install from PyPI](#easiest-install-from-pypi)
@@ -142,7 +143,7 @@ then copy that one file anywhere and:
 # Recommended dependencies (Qt GUI + TTS + common formats) come with the wheel
 pip install star_reader-0.1.35-py3-none-any.whl
 
-# Or pull in the optional Python features (OCR, ODT/XLSX, Pandoc, Braille,
+# Or pull in the optional Python features (OCR, ODT/XLSX, Pandoc,
 # audio conversion, study aids, feeds, vocab, watch):
 pip install "star_reader-0.1.35-py3-none-any.whl[all]"
 ```
@@ -175,9 +176,10 @@ Extras let you install exactly what you need: `[ocr]`, `[formats]`, `[markup]`,
 ## Single-file build: star.pyz
 
 > **Build-it-yourself.** The `star.pyz` is **not** produced by automated releases
-> and is not attached to GitHub Releases — the wheel (above) is the only shipped
-> artifact. If you want a `.pyz`, build your own with the one command below. It is
-> platform-specific, so build it on the OS you intend to run it on.
+> and is not attached to GitHub Releases. Releases ship the wheel, the source
+> package, the `.exe`, the `.dmg` and the AppImage. If you want a `.pyz`, build
+> your own with the one command below. It is platform-specific, so build it on the
+> OS you intend to run it on.
 
 For a build that needs no `pip install` step at all, `star` can be packaged as a
 "fat" zipapp: one file, `star.pyz`, that bundles `star` together with its Python
@@ -378,7 +380,7 @@ subfolders for the engines you actually want. Run `star --deps` (and try
 | Platform | Notes |
 |---|---|
 | Linux | `curses` is built into the standard library. No extra terminal package needed. |
-| macOS | `curses` is built in. Native speech works out of the box via the `say` command (Apple voices incl. Eloquence). For `pyttsx3` word-callback highlighting, also `pip install pyobjc pyttsx3`. |
+| macOS | `curses` is built in. Native speech works out of the box via the `say` command (Apple voices incl. Eloquence). |
 | Windows | TUI mode requires `windows-curses` (`pip install windows-curses`). The Qt GUI works without it. |
 
 ### Quick install (manual extras)
@@ -394,7 +396,7 @@ pip install pytesseract pymupdf
 pip install windows-curses
 
 # Everything
-pip install PyQt6 pyttsx3 pdfminer.six pytesseract pymupdf python-docx python-pptx odfpy openpyxl pypandoc pydub pyphen windows-curses
+pip install "star-reader[all]"
 ```
 
 ---

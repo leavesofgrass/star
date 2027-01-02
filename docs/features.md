@@ -124,7 +124,7 @@ the [Usage Guide](usage_guide.md); for the settings that tune them, see
 | Reading level | Flesch-Kincaid grade and ease score on demand |
 | `--plain` mode | Extracts clean text to stdout for piping to other tools |
 | Batch & hot-folder convert | Convert many files / a folder at once, or auto-convert a watched folder |
-| Installable package, graceful degradation | Every third-party dependency is optional and guarded, so the core runs on the standard library alone; when a feature needs an add-on, star offers to fetch it for you (no `pip` instructions) |
+| Installable package, graceful degradation | star runs with its base install, and extra packages are optional and guarded; when a feature needs an add-on, star offers to fetch it for you (no `pip` instructions) |
 
 ---
 
@@ -187,8 +187,8 @@ loader: `.docbook`, `.jats`, `.ris`, `.bib`/`.bibtex` (BibTeX/BibLaTeX),
 formats** (51 as of Pandoc 3.9; the exact set is `pandoc --list-input-formats`).
 star falls back to its native loader if a Pandoc conversion fails.
 
-Everything else is **read natively** and needs nothing beyond the Python
-standard library: **EPUB** (so its NCX/NAV chapter navigation is preserved),
+Everything else is **read natively**, without Pandoc:
+**EPUB** (so its NCX/NAV chapter navigation is preserved),
 MOBI/Kindle, CHM and WinHelp, the legacy binary Office formats, DAISY packages,
 comics, audiobooks, PDF, images/OCR, plain code, archives, URLs, and
 Markdown/plain text. Controlled by the **`prefer_pandoc`** setting (default
@@ -1355,7 +1355,7 @@ type them.
 
 - **Summarize a document** — **Tools ▸ Summarize Document** (`Ctrl+Shift+U`)
   condenses the document to its most important sentences via the extractive
-  **LexRank** algorithm (`summary_sentences`, default 7). `pip install sumy`.
+  **LexRank** algorithm (seven sentences). `pip install sumy`.
   Worked example: [`docs/examples/library/summarize-document`](examples/library/summarize-document).
 - **Anki flashcards** — **File ▸ Export ▸ Anki Flashcards…** (`Ctrl+Alt+H`) turns
   notes into an `.apkg` deck (highlighted passage on the front, your note on the
@@ -1387,7 +1387,7 @@ type them.
 
 ## Optional features & one-click install
 
-star runs fully out of the box on the Python standard library alone. Every
+star runs fully out of the box with its base install. Every
 heavier capability is an *optional* package with a graceful fallback — but you no
 longer have to run `pip` to get one. When a feature needs an add-on that isn't
 installed, star offers to **download it for you in the background**, and the
@@ -1414,7 +1414,7 @@ The chooser also carries the **first-run interface-language picker** (see
 
 The chooser groups optional packages into features such as: office documents
 (ODT/XLSX), offline dictionary, spell check, summarize, Anki flashcard export,
-translate, RSS feeds, audio conversion, Grade 2 braille, hot-folder watching,
+translate, RSS feeds, audio conversion, hot-folder watching,
 system clipboard, extra markup formats, difficult-word highlighting, knowledge-
 graph extras, archive ingestion (`.7z`/`.rar`), OCR, speech-to-text dictation,
 and named-entity concept extraction.

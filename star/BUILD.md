@@ -137,9 +137,9 @@ mirrors into the bundle. The `build-vendor.py` helper downloads and assembles
 it for you:
 
 ```powershell
-python build-vendor.py               # fetch anything missing
-python build-vendor.py --force       # re-download everything
-python build-vendor.py --no-dectalk  # omit DECtalk — REQUIRED for public-release exes
+python tools\build-vendor.py               # fetch anything missing
+python tools\build-vendor.py --force       # re-download everything
+python tools\build-vendor.py --no-dectalk  # omit DECtalk — REQUIRED for public-release exes
 ```
 
 It produces (~450 MB):
@@ -197,7 +197,7 @@ Notes:
 
 ```powershell
 # Creates .venv-build, installs deps, builds dist\star.exe
-powershell -ExecutionPolicy Bypass -File build-windows.ps1
+powershell -ExecutionPolicy Bypass -File tools\build-windows.ps1
 ```
 
 Useful switches:
@@ -211,7 +211,7 @@ Useful switches:
 Example, when your current environment already has the dependencies:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File build-windows.ps1 -UseCurrentEnv -SkipInstall
+powershell -ExecutionPolicy Bypass -File tools\build-windows.ps1 -UseCurrentEnv -SkipInstall
 ```
 
 ### Option 2 — PyInstaller directly
@@ -305,9 +305,9 @@ Windows users can't reasonably set up the recognition stack themselves, so it
 ships in the exe:
 
 - **`faster-whisper` (CTranslate2)** — the recognition engine (no PyTorch).
-  `star` uses whichever backend is installed, preferring `faster-whisper`;
-  `build-windows.ps1` installs it (which pulls in `ctranslate2`, `av`/PyAV, and
-  `tokenizers`). `star.spec` bundles the whole stack via `collect_all` +
+  `star` uses whichever backend is installed, preferring openai-whisper if both
+  are installed. `build-windows.ps1` installs `faster-whisper` (which pulls in
+  `ctranslate2`, `av`/PyAV, and `tokenizers`). `star.spec` bundles the whole stack via `collect_all` +
   `collect_dynamic_libs` (for the native libs), forcing the frozen app to select
   the faster backend by excluding openai-whisper/Torch.
 - **`sounddevice`** — microphone capture (ships the PortAudio DLL).
@@ -374,14 +374,14 @@ pip install "dist/star_reader-0.1.35-py3-none-any.whl[all]"    # every optional 
 ```
 
 The wheel provides a `star` console command and `python -m star`. Packaging is
-defined by [`pyproject.toml`](pyproject.toml); the `star/` package is the
+defined by [`pyproject.toml`](../pyproject.toml); the `star/` package is the
 maintained source tree (there is no longer a monolithic `star.py`, and nothing
 to regenerate before building).
 
 **Native engines for the wheel.** The wheel covers only the Python side. The
 native engines (ffmpeg, Tesseract, liblouis, Pandoc, eSpeak-NG) are not Python
 packages; on macOS/Linux install them from the system package manager with
-[`tools/install_native.py`](tools/install_native.py):
+[`tools/install_native.py`](../tools/install_native.py):
 
 ```bash
 python tools/install_native.py             # install whatever is missing
@@ -416,6 +416,6 @@ PyInstaller cannot cross-compile: build the macOS app on macOS (above) and the
 Linux binary on Linux. `build-vendor.py` fetches **Windows** engine binaries; on
 macOS/Linux the native helpers (`ffmpeg`, `tesseract`, `liblouis`) differ, so
 rather than vendoring them into a frozen bundle they're installed from the system
-package manager via [`tools/install_native.py`](tools/install_native.py). For
+package manager via [`tools/install_native.py`](../tools/install_native.py). For
 Linux, the [AppImage](../docs/PACKAGING.md) is the download-and-run artifact; the
-[wheel](#cross-platform-install-the-wheel-macos--linux--windows) works everywhere.
+[wheel](#building-the-cross-platform-wheel-recommended) works everywhere.

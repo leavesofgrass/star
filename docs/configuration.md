@@ -240,7 +240,7 @@ The nine keys of `reading_data.json` are in this table too.
 | `library` | `{}` | Library/bookshelf metadata for every opened document (populated automatically) |
 | `library_folders` | `[]` | Folders scanned as a folder-as-library (e.g. a Dropbox/OneDrive/Syncthing directory); the filesystem is the library, so it syncs across machines for free |
 | `sync_conflict_policy` | `"newest"` | How to resolve a synced `.star/` sidecar that diverges between machines: `newest` (newer timestamp wins — the classic last-write-wins), `highest_progress` (keep the furthest reading position), or `manual` (keep local and surface conflicts). Annotations always union by id |
-| `profiles` | `{}` | Named setting bundles (voice, rate, theme, font, spacing, highlight) saved via the Profiles menu |
+| `profiles` | `{}` | Named setting bundles (voice, rate, theme, font, spacing, highlight) saved via Edit ▸ Save Current Settings as Profile… |
 | `pronunciations` | `{}` | Pronunciation lexicon: `{term: spoken form}` applied before other TTS normalization |
 | `use_pronunciations` | `true` | Apply the pronunciation lexicon while reading |
 | `dictionary_file` | `""` | Path to a custom JSON dictionary for Define Word (`{term: definition}` or `{term: {pos, definition, pronunciation, examples}}`); checked before WordNet |

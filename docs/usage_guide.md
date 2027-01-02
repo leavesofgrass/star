@@ -482,7 +482,7 @@ trigger it).
 | Guided tour (replay) | Help ▸ Guided Tour | `Shift+F1` | — |
 | Check for updates | Help ▸ Check for Updates… | — | (`star --check-update` CLI) |
 | Open documentation | Help ▸ Open Documentation | — | — |
-| Open README (help) | Help ▸ Help | `F1` | `F1` (`M-x help`) |
+| Open README (help) | Help ▸ Open README (Help) | `F1` | `F1` (`M-x help`) |
 | About star | Help ▸ About star | `Ctrl+F1` | `M-x about` |
 
 ---
@@ -539,7 +539,7 @@ and increase gradually.
 | Save current settings as a profile | `Ctrl+Shift+K` | `M-x profile-save <name>` |
 | Load a profile | `Ctrl+Shift+J` | `M-x profile-load <name>` |
 | Delete a profile | `Ctrl+Shift+Y` | `M-x profile-delete <name>` |
-| List profiles | Profiles menu | `M-x profile-list` |
+| List profiles | Edit ▸ Load Profile… | `M-x profile-list` |
 
 ### Structure navigation (both modes)
 
@@ -806,7 +806,7 @@ complete.
 | `library` (`bookshelf`) | Browse the document library and reopen a document |
 | `library-search` | Multi-criteria search over the library (title, DOI, ISBN, author, annotation text, and full document text) |
 | `reading-stats` (`stats`) | Show the reading-statistics dashboard |
-| `cache-clear` | Delete the cached version of the current document |
+| `cache-clear` | Delete the whole document cache |
 
 ### Library & Metadata
 
@@ -1026,7 +1026,7 @@ chooser), then Transcribe Audio File…, Dictate Note…, **Voice Typing**
 Cache.
 
 **Help menu** — Command Palette…, Keyboard Shortcuts…, Customize Shortcuts…,
-**Guided Tour** (`Shift+F1`), Help (`F1`), Open Documentation, **Command
+**Guided Tour** (`Shift+F1`), Open README (Help) (`F1`), Open Documentation, **Command
 History…**, **Check for Updates…**, and **About star** (`Ctrl+F1`) — a short summary of what star is and
 does, the version and license, and a clickable link to the project on GitHub
 (opens in your browser).

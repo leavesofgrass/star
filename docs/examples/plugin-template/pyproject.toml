@@ -17,7 +17,7 @@ build-backend = "setuptools.build_meta"
 name = "star-demo-format"
 version = "0.1.0"
 description = "Example star plugin: a FormatHandler for the toy .demo format"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 # Depend on star itself so the FormatHandler ABC is importable.  Pin against the
 # plugin API (star.formats.__api_version__), not the star release number, which
 # changes far more often — a broad floor like this is usually right.

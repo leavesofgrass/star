@@ -82,10 +82,11 @@ live match count and next/previous navigation.
 
 ## Get help any time
 
-- Press **F1** to open the full README — the complete reference for every
-  feature, keyboard shortcut, and setting. It opens right here as a document, so
-  you can read it aloud and search it just like this page.
-- **Help ▸ Open Documentation** opens the illustrated usage guide.
+- Press **F1** for the in-app help summary, with links to the full guides.
+  It opens right here as a document, so you can read it aloud and search it
+  just like this page.
+- **Help ▸ Open Documentation** opens the usage guide from a source checkout,
+  otherwise the README.
 - **Help ▸ Check for Updates…** tells you when a newer star is available (star
   never checks on its own unless you turn that on in settings).
 

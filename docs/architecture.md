@@ -15,8 +15,9 @@ How the `star` package is laid out, how it is distributed, and how to contribute
 `star` is a small, importable Python package under [`star/`](../star/), and it is
 the canonical source — there is no single-file `star.py` monolith. Optional
 dependencies are imported lazily with graceful fallbacks, so the core package
-runs on nothing but the Python standard library; add extras only for the formats
-and features you want.
+runs on the standard library plus the base dependencies in
+[`pyproject.toml`](../pyproject.toml); add extras only for the formats and
+features you want.
 
 Run it as the installed `star` console command, with `python -m star`, or
 straight from a checkout with `python run_star.py`. The same package is the unit
@@ -81,7 +82,7 @@ subsequently lifted out of the closure and split into focused responsibility
 | `star/gui/__init__.py` | Re-export shim: exposes `_run_qt_gui` so `from star.gui import _run_qt_gui` (used by `star/app.py`) keeps working unchanged. |
 | `star/gui/runner.py` | `_run_qt_gui()` — `QApplication` setup, the crash-log excepthook, and launch. Lazily imports and shows `StarWindow`. |
 | `star/gui/main_window.py` | `StarWindow(QMainWindow)` — window **lifecycle/state**: `__init__`, `_setup_ui`, window assembly — plus the `_RSVPOverlay` widget. The large toolbar/menu-bar builders were split out into `ChromeMixin`. |
-| `star/gui/mixin_chrome.py` | **`ChromeMixin`** — the toolbar and menu-bar construction (`_build_toolbar`, `_build_menu`), extracted verbatim from `main_window.py`. Stateless; rebuilt on UI-language change so labels re-run through `tr()`. |
+| `star/gui/mixin_chrome.py` | **`ChromeMixin`** — the toolbar and menu-bar construction (`_build_toolbar`, `_build_menu_bar`), extracted verbatim from `main_window.py`. Stateless; rebuilt on UI-language change so labels re-run through `tr()`. |
 | `star/gui/mixin_navigation/` | **`NavigationMixin`** — core keyboard navigation, split into a behaviour-identical **package** (`_core`, `_editing`, `_position`, `_speechcursor`); the public API is unchanged. |
 | `star/gui/mixin_doctools.py` | **`DocToolsMixin`** — document tools & sources (reading statistics, summarize, define word, translate, open feed, folder-as-library / bookshelf), split out of `mixin_navigation/` so `NavigationMixin` keeps just core keyboard navigation. |
 | `star/gui/mixin_find.py` | **`FindMixin`** — the in-document Find bar (Ctrl+F): incremental substring matching, next/prev (F3), a live counter, case toggle, wrap-around, and highlight-all via `QTextEdit.ExtraSelection`. Reuses `star.search.SearchEngine`'s plain-text semantics. |
@@ -248,8 +249,9 @@ for anything beyond small bug fixes.
 
 **Keep dependencies optional.** Every third-party package is imported at runtime
 with graceful fallbacks, and that pattern must be maintained — the core `star`
-package must keep working with nothing beyond the Python standard library
-installed. Contributions go into the relevant module under [`star/`](../star/).
+package must keep working with only the standard library and the base
+dependencies in `pyproject.toml` installed. Contributions go into the relevant
+module under [`star/`](../star/).
 
 Other guidelines:
 

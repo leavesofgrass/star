@@ -1,8 +1,9 @@
 # See which optional features are installed
 
-star's core runs on the Python standard library; every extra capability is
-optional and installed on demand. This shows a status report of what's present
-and what each missing piece unlocks — a zero-setup health check for your install.
+star's core runs on the standard library plus the base dependencies in
+`pyproject.toml`; every extra capability is optional and installed on demand.
+This shows a status report of what's present and what each missing piece
+unlocks — a zero-setup health check for your install.
 
 **You'll need:** nothing beyond `star-reader`.
 
