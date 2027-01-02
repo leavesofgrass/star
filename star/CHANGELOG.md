@@ -8,6 +8,48 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+These are the changes for 0.1.35. star's settings move to a file you can read
+and edit, and your notes and reading places get a file of their own.
+
+### ✨ Added
+
+- **Your comments stay in the settings file.** star changes one setting at a
+  time and leaves every other line as it was, with its comments, its order and
+  any setting star does not know.
+- **star says what is wrong with a settings file.** A damaged file is named
+  with its line. A file star cannot open, a value of the wrong kind, a setting
+  star does not know and a file from a newer star each get one sentence at
+  startup. A setting with a wrong value takes its default, and the others are
+  used.
+- **star says when a save fails.** "Could not save settings.toml." is said once,
+  in the window and in the terminal app. It used to go to the log only.
+
+### 🔧 Changed
+
+- **Settings are now in `settings.toml`.** Notes, highlights, bookmarks, reading
+  places, statistics, the library, recent files and citations are in
+  `reading_data.json`. Both are in the folder star already used. The first
+  start makes them from your `settings.json`, checks them, and says "Settings
+  are now in settings.toml."
+- **The file holds only what you changed.** Everything else has its default.
+  Thirty settings have the names TextWeaver uses, such as `rate` under
+  `[speech]`. The [configuration page](../docs/configuration.md) lists them.
+- **Two open windows no longer undo each other's settings.** star reads the
+  file again before each save and changes only what you changed.
+- **A damaged settings file stays as it is.** star keeps a dated copy, and saves
+  no settings until the file is fixed or moved away. It used to write the
+  defaults over it at the next save.
+
+### 📝 Notes for upgrading users
+
+- **Going back to 0.1.34.** Your `settings.json` stays, and star never changes
+  it again, so 0.1.34 still finds it and runs. But it has nothing you changed
+  after the update, and that includes new notes and reading places.
+- **With TextWeaver.** TextWeaver reads star's new files from beta 9. An older
+  TextWeaver imports the old `settings.json`.
+
 ## [0.1.34] 2026-12-31
 
 These are the changes for 0.1.34. The window and the terminal app now read
