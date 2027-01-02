@@ -1,0 +1,12 @@
+settings_version = 3
+editing = "a section that is not one"
+
+[speech]
+rate = "fast"
+auto_play = 1
+prefer_voice = "ada"
+
+[display]
+theme = ["dark"]
+tab_width = 2.5
+wrap_width = true

@@ -12,6 +12,8 @@ the mixin_*.py modules it must be imported lazily — runner.py imports it from 
 _run_qt_gui(), after the _QT guard — so `import star.gui` stays safe when PyQt
 is absent (the graceful-degradation invariant).
 """
+import weakref
+
 from .._runtime import *  # noqa: F401,F403
 from ..documents import Document
 from ..i18n import is_rtl, set_language, tr
@@ -710,16 +712,33 @@ class StarWindow(AidDialogsMixin, ChromeMixin, CommandsMixin, TocMixin, Highligh
         QTimer.singleShot(0, self._maybe_startup_update_check)
         # Offer to recover any unsaved work a previous session left behind.
         QTimer.singleShot(0, self._autosave_check_on_startup)
-        # If the settings file was corrupt, _load reset to defaults and saved a
-        # backup — tell the user once instead of resetting invisibly.
+        # If something was wrong with the settings files — tell the user once
+        # instead of falling back to the defaults invisibly.
         if getattr(self.settings, "load_error", ""):
             QTimer.singleShot(0, self._report_settings_reset)
+        # And say so, once, if a later save fails.  Any thread may be the one
+        # that saves, so the message goes through the GUI thread's own signal.
+        window = weakref.ref(self)
+
+        def _not_saved(msg: str) -> None:
+            win = window()
+            if win is not None and win._modal_ok():
+                win._call_signal.emit(lambda: win._report_save_failed(msg))
+
+        self.settings.on_save_failed = _not_saved
 
     def _report_settings_reset(self) -> None:
-        """Show + announce the settings-file reset recorded by Settings._load."""
+        """Show + announce what Settings._load found wrong with the files."""
         msg = str(getattr(self.settings, "load_error", ""))
         if not msg:
             return
+        self.statusBar().showMessage(msg, 30000)
+        announce(self, msg)
+
+    def _report_save_failed(self, msg: str) -> None:
+        """Show + announce that a settings file could not be saved."""
+        if not self._modal_ok():
+            return  # queued delivery on a closing window
         self.statusBar().showMessage(msg, 30000)
         announce(self, msg)
 

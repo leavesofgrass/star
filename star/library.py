@@ -2,7 +2,7 @@
 
 A *library folder* is just a directory on disk that star scans for documents it
 can open.  Because the library is the filesystem itself — not a list buried in
-``settings.json`` — pointing star at a folder synced by Dropbox / OneDrive /
+``reading_data.json`` — pointing star at a folder synced by Dropbox / OneDrive /
 Syncthing / iCloud makes the whole library sync across machines and services for
 free.  Add a folder once and every supported document inside it (recursively)
 shows up in the Library view.
@@ -124,7 +124,7 @@ def scan_library(settings: Settings, *, recursive: bool = True) -> List[Dict[str
 # Synced reading progress — a .star/progress.json sidecar per library folder
 # =============================================================================
 #
-# Reading progress is keyed by absolute path in settings.json, which is
+# Reading progress is keyed by absolute path in reading_data.json, which is
 # machine-specific (a synced folder mounts at different paths on each machine).
 # To make progress follow a document across machines, each library folder also
 # carries a ``.star/progress.json`` sidecar keyed by the document's path
@@ -291,7 +291,7 @@ def folder_for(settings: Settings, path: "str | Path") -> Optional[Tuple[str, st
 
 # Fields of a reading-stats entry that are machine-agnostic and therefore worth
 # carrying in the synced sidecar so they travel with the document across
-# machines (unlike settings.json's per-path stats, which are keyed by absolute
+# machines (unlike reading_data.json's per-path stats, which are keyed by absolute
 # path and stay local).  A superset here is harmless — only present keys are
 # copied — but we keep it to the portable subset the roadmap calls for.
 _PORTABLE_STAT_FIELDS = ("seconds", "pct", "last_ts")

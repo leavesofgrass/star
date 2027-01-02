@@ -1,0 +1,38 @@
+{
+  "values": {
+    "display": {
+      "theme": "onyx",
+      "show_line_numbers": true
+    },
+    "speech": {
+      "rate": 300,
+      "speed_presets": {
+        "skim": 400,
+        "normal": 265,
+        "study": 200,
+        "slow": 150
+      }
+    },
+    "highlight": {
+      "speed": 1,
+      "color": "#00ffff"
+    },
+    "star": {
+      "tts_volume": 0.5,
+      "library_folders": [
+        "/home/ada/Reading",
+        "/media/ada/Papers"
+      ],
+      "keybindings": {
+        "Ctrl+O": "Ctrl+Shift+O"
+      },
+      "profiles": {
+        "A name": {
+          "tts_rate": 200,
+          "theme": "dark"
+        }
+      }
+    }
+  },
+  "problems": []
+}

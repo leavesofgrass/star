@@ -34,7 +34,7 @@ class PiperBackend(TTSBackend):
     2. Download a voice model — a ``.onnx`` file plus its ``.onnx.json``
        config (https://huggingface.co/rhasspy/piper-voices).
     3. Point STAR at the model, either by setting ``piper_model`` in
-       ``settings.json``, exporting ``PIPER_MODEL``, or dropping the files in
+       ``settings.toml`` (under ``[star]``), exporting ``PIPER_MODEL``, or dropping the files in
        one of the Piper voice directories (e.g. ``<config>/piper``) and
        selecting the backend with ``M-x tts-backend piper``.
 

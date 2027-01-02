@@ -19,7 +19,7 @@ from star.stats import (
 def settings(tmp_path, monkeypatch):
     import star.settings as settings_mod
 
-    monkeypatch.setattr(settings_mod, "SETTINGS_FILE", tmp_path / "settings.json")
+    monkeypatch.setattr(settings_mod, "SETTINGS_FILE", tmp_path / "settings.toml")
     return Settings()
 
 
@@ -45,7 +45,7 @@ def test_export_all_round_trips_through_import(settings, tmp_path, monkeypatch):
 
     # A JSON round trip into a FRESH settings store (another machine).
     text = json.dumps(payload)
-    monkeypatch.setattr(settings_mod, "SETTINGS_FILE", tmp_path / "other.json")
+    monkeypatch.setattr(settings_mod, "SETTINGS_FILE", tmp_path / "other" / "settings.toml")
     fresh = Settings()
     imported, dropped = _import_profiles(fresh, json.loads(text))
     assert sorted(imported) == ["fast-dracula", "slow-light"]

@@ -195,7 +195,7 @@ class DocOpsMixin:
         """Choose the active TTS engine (pyttsx3 / espeak / piper / …).
 
         Lets the user switch to a neural backend such as Piper
-        without editing settings.json.  Switching to a backend with no
+        without editing settings.toml.  Switching to a backend with no
         available voice keeps the previous engine and explains why.
         """
         # Registry-driven so a newly registered backend appears automatically.
@@ -238,7 +238,7 @@ class DocOpsMixin:
         if chosen not in ("auto", "none") and active != chosen:
             hints = {
                 "piper": "Install the piper binary and a .onnx voice model, then"
-                " set 'piper_model' in settings.json.",
+                " set piper_model under [star] in settings.toml.",
                 "eloquence": "Windows only (OpenEVV). On macOS the built-in"
                 " 'say' engine already offers Apple's Eloquence voices.",
             }

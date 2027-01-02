@@ -679,7 +679,9 @@ else:
         Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / APP_NAME
     )
 
-SETTINGS_FILE = _CFG_ROOT / "settings.json"
+SETTINGS_FILE = _CFG_ROOT / "settings.toml"
+READING_DATA_FILE = _CFG_ROOT / "reading_data.json"  # notes, places, library
+OLD_SETTINGS_FILE = _CFG_ROOT / "settings.json"  # before 0.1.35; read once
 CACHE_DIR = _CFG_ROOT / "cache"
 THEMES_DIR = _CFG_ROOT / "themes"  # user CSS theme files live here
 PUBLISH_STYLES_DIR = _CFG_ROOT / "publish-styles"  # user publish stylesheets

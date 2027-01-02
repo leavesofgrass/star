@@ -1,7 +1,7 @@
 """Shared pytest fixtures.
 
 Isolation: the suite never writes outside the checkout.  `Settings.set()` /
-`Settings[...] = ...` auto-persist to settings.json (see star/settings.py), and
+`Settings[...] = ...` auto-persist to settings.toml (see star/settings.py), and
 star keeps its cache, themes, publish styles, log and recovery snapshots in the
 same profile folder (``star/_runtime.py``: ``%APPDATA%\\star`` on Windows,
 ``$XDG_CONFIG_HOME/star`` on Linux).  Without isolation a test run would write
@@ -519,7 +519,7 @@ def _guard_check(request):
 def _isolate_profile(monkeypatch, tmp_path):
     """Give the test its own star profile and home, inside its tmp_path.
 
-    star's profile paths (settings.json, cache, themes, publish styles, log,
+    star's profile paths (settings.toml, cache, themes, publish styles, log,
     recovery snapshots, Eloquence downloads) point at
     ``tmp_path / "test-profile"``; HOME, APPDATA and the XDG folders at
     ``tmp_path / "test-home"``.  So construction and saves stay sandboxed, and

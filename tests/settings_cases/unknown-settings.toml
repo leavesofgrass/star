@@ -1,0 +1,9 @@
+settings_version = 3
+spare = 1
+
+[speech]
+rate = 300
+pitch = 5
+
+[someday]
+switch = true

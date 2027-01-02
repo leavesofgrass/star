@@ -84,7 +84,9 @@ def test_star_profile_paths_point_into_this_test(tmp_path):
 
     profile = tmp_path / "test-profile"
     assert Path(runtime._CFG_ROOT) == profile
-    assert settings_mod.SETTINGS_FILE == profile / "settings.json"
+    assert settings_mod.SETTINGS_FILE == profile / "settings.toml"
+    assert settings_mod.READING_DATA_FILE == profile / "reading_data.json"
+    assert settings_mod.OLD_SETTINGS_FILE == profile / "settings.json"
     assert Path(cache.CACHE_DIR) == profile / "cache"
     assert themes.THEMES_DIR == profile / "themes"
     assert publish.PUBLISH_STYLES_DIR == profile / "publish-styles"
@@ -107,7 +109,8 @@ def test_real_profile_untouched_by_profile_writes(tmp_path, real_star_profile):
     before = _snapshot(real_star_profile)
 
     settings = Settings()
-    settings["theme"] = "dark"  # saves settings.json
+    settings["theme"] = "dark"  # saves settings.toml
+    settings["last_path"] = "/a.md"  # saves reading_data.json
     themes._seed_default_css_themes()
     publish._seed_user_styles()
     doc = tmp_path / "doc.md"
@@ -117,7 +120,8 @@ def test_real_profile_untouched_by_profile_writes(tmp_path, real_star_profile):
     fonts.font_dir()
 
     profile = tmp_path / "test-profile"
-    assert (profile / "settings.json").is_file()
+    assert (profile / "settings.toml").is_file()
+    assert (profile / "reading_data.json").is_file()
     assert any((profile / "themes").glob("*.css"))
     assert any((profile / "publish-styles").iterdir())
     assert any(p.name != "fonts" for p in (profile / "cache").iterdir())
@@ -130,14 +134,14 @@ def test_each_test_gets_a_fresh_profile_part_one(tmp_path):
     from star.settings import Settings
 
     Settings()["theme"] = "solarized-light"
-    assert (tmp_path / "test-profile" / "settings.json").is_file()
+    assert (tmp_path / "test-profile" / "settings.toml").is_file()
 
 
 def test_each_test_gets_a_fresh_profile_part_two(tmp_path):
     from star.settings import DEFAULTS, Settings
 
     # Whatever order xdist runs these in, this test sees no saved settings.
-    assert not (tmp_path / "test-profile" / "settings.json").exists()
+    assert not (tmp_path / "test-profile" / "settings.toml").exists()
     assert Settings().get("theme") == DEFAULTS["theme"]
 
 
@@ -154,7 +158,7 @@ def guard(isolation_guard):
 def test_write_outside_the_checkout_is_refused(guard, real_star_profile):
     targets = [_outside_path()]
     if real_star_profile is not None:
-        targets.append(real_star_profile / "settings.json")
+        targets.append(real_star_profile / "settings.toml")
     for target in targets:
         with guard.expect_refusals() as refused:
             with pytest.raises(PermissionError):

@@ -41,7 +41,7 @@ _log = _logging.getLogger("star.tui")
 def _ensure_tui_log_handler() -> None:
     """Attach a file handler to the TUI logger once (best-effort).
 
-    curses owns the screen, so a log file next to settings.json is the only
+    curses owns the screen, so a log file next to settings.toml is the only
     durable place errors and the main-loop guard's tracebacks can go.
     delay=True means the file is not even created until something logs."""
     if any(isinstance(h, _logging.FileHandler) for h in _log.handlers):
@@ -158,10 +158,15 @@ class StarApp(
         # Errors need somewhere durable to go (see _ensure_tui_log_handler).
         _ensure_tui_log_handler()
 
-        # If the settings file was corrupt, _load reset to defaults and saved a
-        # backup — tell the user once instead of resetting invisibly.
+        # If something was wrong with the settings files — tell the user once
+        # instead of falling back to the defaults invisibly.
         if getattr(settings, "load_error", ""):
             self.notify(str(settings.load_error), dur=10.0, error=True)
+        # And say so, once, if a later save fails.  Any thread may be the one
+        # that saves; notify() belongs to the loop thread, so queue it.
+        settings.on_save_failed = lambda msg: self._bg_queue.put(
+            lambda: self.notify(msg, dur=10.0, error=True)
+        )
 
         if initial_path:
             self._open_async(initial_path)

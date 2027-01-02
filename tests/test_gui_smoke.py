@@ -573,14 +573,14 @@ def test_removed_engine_on_a_computer_with_no_other_is_explained_once(
     from star.gui import main_window
     from star.plugins import override_plugins
 
-    saved = tmp_path / "settings.json"
-    saved.write_text(
+    (tmp_path / "settings.json").write_text(
         json.dumps({"tts_backend": "festival", "tts_voice": "kal_diphone"}),
         encoding="utf-8",
     )
-    monkeypatch.setattr(settings_mod, "SETTINGS_FILE", saved)
+    monkeypatch.setattr(settings_mod, "SETTINGS_FILE", tmp_path / "settings.toml")
     note = (
         "Engine now automatic, Festival is gone. "
+        "Settings are now in settings.toml. "
         "No speech engine found, reading silently"
     )
     with override_plugins(backends=[]):

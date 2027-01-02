@@ -1,0 +1,11 @@
+{
+  "values": {},
+  "problems": [
+    {
+      "kind": "damaged",
+      "says": [
+        "line 5"
+      ]
+    }
+  ]
+}

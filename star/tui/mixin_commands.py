@@ -243,7 +243,7 @@ class CommandsMixin:
             ),
             "license": lambda: self._show_license(),
             "quit": lambda: setattr(self, "_running", False),
-            "settings": lambda: self.notify(f"Settings: {SETTINGS_FILE}"),
+            "settings": lambda: self.notify(f"Settings: {self.settings.path}"),
             # ── Skip navigation ──────────────────────────────────────────
             "next-paragraph": self._skip_next_paragraph,
             "prev-paragraph": self._skip_prev_paragraph,

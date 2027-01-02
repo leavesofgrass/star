@@ -97,7 +97,7 @@ def test_settings_migrate_legacy_theme(tmp_path, monkeypatch):
         "theme": "obsidian",
         "profiles": {"study": {"theme": "zed-one-dark", "tts_rate": 300}},
     }), encoding="utf-8")
-    monkeypatch.setattr(settings_mod, "SETTINGS_FILE", f)
+    monkeypatch.setattr(settings_mod, "SETTINGS_FILE", f.with_name("settings.toml"))
     s = settings_mod.Settings()
     assert s.get("theme") == "galaxy"
     assert s.get("profiles")["study"]["theme"] == "one-dark"

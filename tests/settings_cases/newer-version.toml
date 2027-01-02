@@ -1,0 +1,5 @@
+settings_version = 99
+
+[speech]
+rate = 300
+pitch = 5

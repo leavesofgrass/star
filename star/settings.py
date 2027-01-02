@@ -1,6 +1,8 @@
 """Persistent settings store and the default settings table."""
+import copy as _copy
 import logging as _logging
 
+from . import settingsfile as _settingsfile
 from ._runtime import *  # noqa: F401,F403
 
 _log = _logging.getLogger("star.settings")
@@ -62,8 +64,8 @@ DEFAULTS: Dict[str, Any] = {
     "tts_voice": "",  # empty = system default (auto-resolved per platform)
     "tts_prefer_voice": "eloquence",  # substring of a preferred default voice
     # Voice Manager favorites (F4): starred voice ids.  Must live in DEFAULTS —
-    # _load() only accepts known keys, so an unseeded key written at runtime
-    # would be silently dropped on the next launch.
+    # only known keys are saved, so an unseeded key written at runtime would be
+    # gone on the next launch.
     "tts_favorite_voices": [],
     # The user's yes to the OpenEVV (Eloquence) licensing notice, recorded by
     # star.tts.eloquence.install_openevv so the consent dialog is one-time.
@@ -360,11 +362,87 @@ DEFAULTS: Dict[str, Any] = {
 
 # Keys that no longer exist in DEFAULTS but must still LOAD from older
 # settings files so a migration step can convert them (a key dropped here
-# before the step runs would silently lose the user's value).  _migrate pops
-# each one, so they never persist back out.
+# before the step runs would silently lose the user's value).  The steps'
+# save takes each one's line out, so they never persist back out.
 _LEGACY_KEYS = frozenset({
     "qt_rsvp_context",  # 0.1.27: split into qt_rsvp_show_prev / _show_next
 })
+
+# =============================================================================
+# Where each setting is kept
+# =============================================================================
+#
+# settings.toml holds the settings, and reading_data.json what star gathers
+# while reading.  Every key of DEFAULTS has one home: the version number at the
+# top of settings.toml, one of these nine in reading_data.json, one of the
+# names below, or the section [star] under its own name.  Only the file uses
+# the names below; star's code says settings.get("tts_rate") as always.
+
+#: What reading_data.json holds, always all nine and nothing else.
+READING_DATA_KEYS: Tuple[str, ...] = (
+    "reading_positions",
+    "bookmarks",
+    "annotations",
+    "user_highlights",
+    "reading_stats",
+    "library",
+    "recent_files",
+    "last_path",
+    "citations",
+)
+
+#: The settings that share their name with TextWeaver: star's key -> (section,
+#: name in the file).
+SHARED_NAMES: Dict[str, Tuple[str, str]] = {
+    "tts_rate": ("speech", "rate"),
+    "tts_prefer_voice": ("speech", "prefer_voice"),
+    "tts_auto_play": ("speech", "auto_play"),
+    "tts_skip_code": ("speech", "skip_code"),
+    "espeak_highlight_offset_ms": ("speech", "latency_offset_ms"),
+    "speed_presets": ("speech", "speed_presets"),
+    "normalize_math": ("normalization", "math"),
+    "expand_abbreviations": ("normalization", "abbreviations"),
+    "normalize_numbers": ("normalization", "numbers"),
+    "table_reading_mode": ("normalization", "table_mode"),
+    "pronunciations": ("normalization", "pronunciations"),
+    "use_pronunciations": ("normalization", "use_pronunciations"),
+    "abbrev_expansions": ("normalization", "abbrev_expansions"),
+    "footnote_mode": ("normalization", "footnote_mode"),
+    "highlight_current_word": ("highlight", "enabled"),
+    "highlight_color": ("highlight", "color"),
+    "sentence_highlight_color": ("highlight", "sentence_color"),
+    "highlight_lead_words": ("highlight", "lead_words"),
+    "highlight_granularity": ("highlight", "granularity"),
+    "highlight_speed": ("highlight", "speed"),
+    "tts_auto_resume": ("reading", "auto_resume"),
+    "tui_caret_follow_speech": ("reading", "cursor_follows_speech"),
+    "nav_history_size": ("reading", "nav_history_size"),
+    "theme": ("display", "theme"),
+    "wrap_width": ("display", "wrap_width"),
+    "tab_width": ("display", "tab_width"),
+    "show_line_numbers": ("display", "show_line_numbers"),
+    "scroll_margin": ("display", "scroll_margin"),
+    "autosave_recovery": ("editing", "autosave_recovery"),
+    "recent_files_limit": ("library", "recent_limit"),
+}
+
+
+def _expected_settings() -> List[_settingsfile.Setting]:
+    """Return every setting settings.toml may hold, with its place there."""
+    def expect(key: str, default: Any, retired: bool = False) -> _settingsfile.Setting:
+        section, name = SHARED_NAMES.get(key, ("star", key))
+        return _settingsfile.Setting(key, section, name, default, retired)
+
+    shared = [expect(key, DEFAULTS[key]) for key in SHARED_NAMES]
+    own = [
+        expect(key, default)
+        for key, default in DEFAULTS.items()
+        if key != "settings_version"
+        and key not in READING_DATA_KEYS
+        and key not in SHARED_NAMES
+    ]
+    return shared + own + [expect(key, None, retired=True) for key in _LEGACY_KEYS]
+
 
 # =============================================================================
 # Migration steps
@@ -510,84 +588,272 @@ def _version_of(raw: Dict[str, Any]) -> int:
 # =============================================================================
 
 
+def _compact(value: Any) -> str:
+    """Return *value* as JSON text, to tell whether it has changed."""
+    return json.dumps(value, ensure_ascii=True, separators=(",", ":"))
+
+
+def _json_bytes(value: Any) -> bytes:
+    """Return *value* as the JSON star writes to its files."""
+    text = json.dumps(value, indent=2, ensure_ascii=False)
+    try:
+        return text.encode("utf-8")
+    except UnicodeEncodeError:
+        # A file name that is not UTF-8 (Linux allows one) fits only escaped.
+        return json.dumps(value, indent=2).encode("utf-8")
+
+
+def _read_json(path: Path) -> Dict[str, Any]:
+    """Return the JSON object in *path*; ``ValueError`` if it holds none."""
+    try:
+        raw = json.loads(_settingsfile.patiently(path.read_bytes).decode("utf-8"))
+    except RecursionError as exc:
+        raise ValueError(str(exc)) from exc
+    if not isinstance(raw, dict):
+        raise ValueError("the file does not hold a JSON object")
+    return raw
+
+
+def _is_there(path: Path) -> bool:
+    """Return True if *path* exists, also when it cannot be opened."""
+    try:
+        path.stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def _starts_empty(file: str, names: List[str]) -> str:
+    """Return the sentence that names reading data of the wrong kind."""
+    instead = "It starts empty." if len(names) == 1 else "They start empty."
+    return _settingsfile.wrong_values(file, names, instead)
+
+
 class Settings:
-    """Persistent JSON settings with dot-notation access."""
+    """Persistent settings, by the names in ``DEFAULTS``.
+
+    The settings are in settings.toml and the reading data in
+    reading_data.json, in the folder of ``SETTINGS_FILE``.  The first start
+    after the update makes both from the old settings.json, which is never
+    written again.
+    """
 
     def __init__(self):
-        self._data: Dict[str, Any] = dict(DEFAULTS)
-        # Set when the settings file existed but could not be read: the UIs
-        # surface it once at startup so a reset never happens invisibly.
+        # A copy all the way down: star's code changes lists and tables in
+        # place, and must never change the defaults with them.
+        self._data: Dict[str, Any] = _copy.deepcopy(DEFAULTS)
+        # What was wrong with the files, in sentences: the UIs say it once at
+        # startup, so a reset never happens invisibly.
         self.load_error: str = ""
         # What a migration changed that the user should know about.  Kept in
         # memory only; the UIs show it once, after the first document has
         # finished loading (take_migration_notes).
         self.migration_notes: List[str] = []
+        #: Called with one sentence when a save fails, once in a run for each
+        #: file, on the thread that saved.  Each UI sets it.
+        self.on_save_failed: Optional[Callable[[str], None]] = None
+        self._lock = threading.RLock()
+        self._told: set = set()  # files the user knows are not being saved
+        self._file = _settingsfile.SettingsFile(
+            SETTINGS_FILE, _expected_settings(), version=SETTINGS_VERSION, app="star"
+        )
+        # Beside the settings file, wherever that is, so a caller that moves
+        # SETTINGS_FILE moves all three.
+        self._data_path: Path = SETTINGS_FILE.with_name(READING_DATA_FILE.name)
+        self._old_path: Path = SETTINGS_FILE.with_name(OLD_SETTINGS_FILE.name)
+        self._data_saved = self._data_now()
+        self._data_locked = False  # it could not be opened: never write it
+        self._use_old = False  # the conversion failed: this run is on settings.json
         self._load()
 
+    @property
+    def path(self) -> Path:
+        """The file the settings are in: settings.toml, or for one run the old
+        settings.json when it could not be converted."""
+        return self._old_path if self._use_old else self._file.path
+
+    # ── loading ───────────────────────────────────────────────────────────
+
     def _load(self) -> None:
-        # No file at all, or one that could not be read or parsed, counts as
-        # the newest version: no step runs and nothing is saved, so a damaged
-        # file is never overwritten by a migration.
-        file_version = SETTINGS_VERSION
-        try:
-            raw = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-            if not isinstance(raw, dict):
-                raise ValueError("the file does not hold a JSON object")
-            # Accept all known keys (plus legacy keys _migrate converts), and
-            # merge nested dicts that may have grown.
-            for k, v in raw.items():
-                if k in DEFAULTS or k in _LEGACY_KEYS:
-                    # Merge nested dicts (speed_presets, reading_positions)
-                    # — .get(): legacy keys have no DEFAULTS entry.
-                    if isinstance(DEFAULTS.get(k), dict) and isinstance(v, dict):
-                        merged = dict(DEFAULTS[k])
-                        merged.update(v)
-                        self._data[k] = merged
-                    else:
-                        self._data[k] = v
-            file_version = _version_of(raw)
-        except FileNotFoundError:
-            pass  # first launch — defaults are correct, not an error
-        except (ValueError, OSError) as exc:
-            # ValueError covers broken JSON and text that is not UTF-8.
-            # A corrupt or unreadable settings file resets every preference to
-            # default — and the next save() would atomically overwrite the
-            # evidence, permanently destroying reading positions, highlights,
-            # the library, and keys.  Preserve a timestamped backup first and
-            # record load_error so both UIs tell the user what happened.
-            backup = ""
-            try:
-                ts = time.strftime("%Y%m%d-%H%M%S")
-                bak = SETTINGS_FILE.with_name(f"{SETTINGS_FILE.name}.corrupt-{ts}.bak")
-                shutil.copy2(SETTINGS_FILE, bak)
-                backup = str(bak)
-            except OSError:
-                pass  # backup is best-effort; the warning below still lands
-            _log.warning("Could not read settings from %s: %s", SETTINGS_FILE, exc)
-            self.load_error = (
-                "Settings file was unreadable and has been reset to defaults"
-                + (f" — backup saved to {backup}" if backup else "")
-            )
-        self._migrate(file_version)
-
-    def _migrate(self, file_version: int) -> None:
-        """Run the migration steps a file at *file_version* has not had.
-
-        Saves once when any step ran, so the migrated file is on disk from the
-        first start; a failed save is logged and star carries on (see
-        :meth:`save`).  A file from a newer star is left alone, number
-        included.
-        """
-        pending = [step for number, step in _MIGRATIONS if file_version < number]
-        for step in pending:
-            self.migration_notes.extend(step(self._data))
+        if (
+            not _is_there(self._file.path)
+            and not _is_there(self._data_path)
+            and _is_there(self._old_path)
+        ):
+            self._first_start()
+        else:
+            self._read_files()
         # A retired key must never be written back, whatever version the file
         # it came from claimed to be.
         for key in _LEGACY_KEYS:
             self._data.pop(key, None)
+
+    def _read_files(self) -> None:
+        """Read settings.toml and reading_data.json, and run the steps due."""
+        values, problems = self._file.load()
+        self._data.update(values)
+        self._data["settings_version"] = self._file.version
+        for problem in problems:
+            _log.warning("%s %s", problem, problem.reason)
+            if problem.kind in ("damaged", "locked"):
+                self._told.add(self._file.path.name)
+        said = [*problems, *self._read_reading_data()]
+        self.load_error = " ".join(said)
+        # No file, or one that could not be read, counts as the newest version:
+        # no step runs, so a damaged file is never overwritten by a migration.
+        if self._file.state == "good" and self._run_steps(self._file.version):
+            for key in _LEGACY_KEYS:
+                self._file.reset(key)
+            self._file.raise_version()
+            self.save()
+
+    def _read_reading_data(self) -> List[str]:
+        """Read reading_data.json.  Returns what the user should hear of it."""
+        name = self._data_path.name
+        try:
+            raw = _read_json(self._data_path)
+        except (FileNotFoundError, NotADirectoryError):
+            return []
+        except ValueError as exc:  # broken JSON, or text that is not UTF-8
+            _log.warning("Could not read %s: %s", self._data_path, exc)
+            backup = _settingsfile.keep_copy(self._data_path)
+            return [
+                f"Damaged {name}. "
+                + (f"A copy is {backup}. " if backup else "")
+                + "Notes and reading places start empty."
+            ]
+        except OSError as exc:
+            # It may be a good file that another program holds.
+            _log.warning("Could not open %s: %s", self._data_path, exc)
+            self._data_locked = True
+            self._told.add(name)
+            return [
+                f"Cannot open {name}. Notes and reading places start empty, "
+                "and changes to them are not saved."
+            ]
+        wrong = []
+        for key in READING_DATA_KEYS:
+            if key not in raw:
+                continue
+            if _settingsfile.right_kind(raw[key], DEFAULTS[key]):
+                self._data[key] = raw[key]
+            else:
+                wrong.append(key)
+        self._data_saved = self._data_now()
+        return [_starts_empty(name, wrong)] if wrong else []
+
+    def _run_steps(self, file_version: int) -> bool:
+        """Run the migration steps a file at *file_version* has not had.
+
+        Returns True when any ran.  A file from a newer star is left alone,
+        number included.
+        """
+        pending = [step for number, step in _MIGRATIONS if file_version < number]
+        for step in pending:
+            self.migration_notes.extend(step(self._data))
         if pending:
             self._data["settings_version"] = SETTINGS_VERSION
-            self.save()
+        return bool(pending)
+
+    # ── the first start after the update ──────────────────────────────────
+
+    def _first_start(self) -> None:
+        """Make the two new files from the old settings.json, once."""
+        old = self._old_path.name
+        said: List[str] = []
+        ran = False
+        damaged = False
+        try:
+            raw = _read_json(self._old_path)
+        except FileNotFoundError:
+            return  # it went away just now: a fresh start
+        except ValueError as exc:
+            _log.warning("Could not read %s: %s", self._old_path, exc)
+            damaged = True
+            backup = _settingsfile.keep_copy(self._old_path)
+            said.append(
+                f"Damaged {old}. Defaults are in use."
+                + (f" A copy is {backup}." if backup else "")
+            )
+        except OSError as exc:
+            # It may be a good file that another program holds.  New files made
+            # from the defaults would put it out of use for good, so this run
+            # writes nothing, and the next start tries again.
+            _log.warning("Could not open %s: %s", self._old_path, exc)
+            self._file.state = "locked"
+            self._data_locked = True
+            self._told.update((self._file.path.name, self._data_path.name))
+            self.load_error = (
+                f"Cannot open {old}. Defaults are in use, and changes are not saved."
+            )
+            return
+        else:
+            self._take_old(raw)
+            self._data["settings_version"] = _version_of(raw)
+            ran = self._run_steps(_version_of(raw))
+
+        values: Dict[str, Any] = {}
+        wrong: List[str] = []
+        for key in self._file.settings:
+            if key in _LEGACY_KEYS:
+                continue
+            try:
+                values[key] = self._file.fitted(key, self._data.get(key))
+            except ValueError as exc:
+                _log.warning("Not converted, its default is used: %s", exc)
+                values[key] = self._file.fitted(key, None)
+                wrong.append(key)
+        gathered = {key: self._data.get(key) for key in READING_DATA_KEYS}
+        wrong_data = [
+            key for key, value in gathered.items()
+            if not _settingsfile.right_kind(value, DEFAULTS[key])
+        ]
+        for key in wrong_data:
+            gathered[key] = _copy.deepcopy(DEFAULTS[key])
+
+        def same_data(back: bytes) -> bool:
+            return _compact(json.loads(back.decode("utf-8"))) == _compact(gathered)
+
+        problems = self._file.convert(
+            values,
+            version=self._data["settings_version"],
+            always=["theme"] if values.get("qt_theme_explicit") is True else [],
+            beside=[(self._data_path, _json_bytes(gathered), same_data)],
+        )
+        if problems:
+            _log.warning(
+                "Could not convert %s: %s", self._old_path, problems[0].reason
+            )
+            said.append(f"Settings not converted. Still using {old}.")
+            self._use_old = True
+            if ran:
+                self._save_old()  # as 0.1.34 did after its steps
+        else:
+            self._data.update(values)
+            self._data.update(gathered)
+            self._data_saved = self._data_now()
+            if wrong:
+                said.append(_settingsfile.wrong_values(old, wrong))
+            if wrong_data:
+                said.append(_starts_empty(old, wrong_data))
+            if not damaged:
+                self.migration_notes.append(
+                    f"Settings are now in {self._file.path.name}."
+                )
+        self.load_error = " ".join(said)
+
+    def _take_old(self, raw: Dict[str, Any]) -> None:
+        """Take every known key, and the retired ones a step needs, from a
+        settings.json.  A table is merged with its default, which may have
+        grown."""
+        for key, value in raw.items():
+            if key in DEFAULTS or key in _LEGACY_KEYS:
+                default = DEFAULTS.get(key)
+                if isinstance(default, dict) and isinstance(value, dict):
+                    value = {**_copy.deepcopy(default), **value}
+                self._data[key] = value
 
     def take_migration_notes(self) -> str:
         """Return the migration notes as one message, once.
@@ -600,41 +866,93 @@ class Settings:
         self.migration_notes.clear()
         return message
 
+    # ── saving ────────────────────────────────────────────────────────────
+
     def save(self) -> None:
-        # Write atomically: serialize to a temp file in the same directory,
-        # fsync it, then os.replace() it over settings.json.  A mid-write power
-        # loss or a cloud-sync client grabbing the file therefore never leaves a
-        # half-written / corrupt settings.json — the next launch reads either the
-        # complete old file or the complete new one, never a truncated middle.
-        try:
-            SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
-            text = json.dumps(self._data, indent=2, ensure_ascii=False)
-            fd, tmp = tempfile.mkstemp(
-                prefix=SETTINGS_FILE.name + ".", suffix=".tmp",
-                dir=str(SETTINGS_FILE.parent),
-            )
+        """Write what has changed, each file only if something in it did.
+
+        Never raises: a failure is logged, and said once in a run.
+        """
+        with self._lock:
+            if self._use_old:
+                self._save_old()
+                return
+            failed = []
+            if not self._save_settings():
+                failed.append(self._file.path.name)
+            if not self._save_reading_data():
+                failed.append(self._data_path.name)
+        for name in failed:
+            self._say_not_saved(name)
+
+    def _save_settings(self) -> bool:
+        """Write the settings that changed since they were read or saved."""
+        for key in self._file.settings:
+            if key in _LEGACY_KEYS or key not in self._data:
+                continue
             try:
-                with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                    fh.write(text)
-                    fh.flush()
-                    try:
-                        os.fsync(fh.fileno())
-                    except OSError:
-                        pass  # fsync unsupported on some filesystems — write still lands
-                os.replace(tmp, SETTINGS_FILE)  # atomic rename over the destination
-            except OSError:
-                # Never leave the temp file behind on a failed write.
-                try:
-                    os.unlink(tmp)
-                except OSError:
-                    pass
-                raise
-        except OSError as exc:
-            # Persistence failure would otherwise be fully silent: the user's
-            # preferences, presets, annotations, highlights, and reading
-            # positions would appear to save but be lost on next launch.
-            # Keep degrading gracefully (never raise), but make it diagnosable.
-            _log.warning("Could not save settings to %s: %s", SETTINGS_FILE, exc)
+                self._file.set(key, self._data[key])
+            except ValueError as exc:
+                _log.warning("Not saved to %s: %s", self._file.path, exc)
+        if self._file.change_to("qt_theme_explicit") is True:
+            # A theme the user picked stays theirs when the default changes.
+            try:
+                self._file.set("theme", self._data.get("theme"), force=True)
+            except ValueError as exc:
+                _log.warning("Not saved to %s: %s", self._file.path, exc)
+        problems = self._file.save()
+        for problem in problems:
+            # Otherwise fully silent: preferences would appear to save and be
+            # gone on the next launch.
+            _log.warning("%s %s", problem, problem.reason)
+        return not problems
+
+    def _data_now(self) -> Dict[str, str]:
+        """Return each of the nine as text, to compare with what was saved."""
+        return {
+            key: _compact(self._data.get(key, DEFAULTS[key]))
+            for key in READING_DATA_KEYS
+        }
+
+    def _save_reading_data(self) -> bool:
+        """Write reading_data.json if one of its nine values changed."""
+        try:
+            now = self._data_now()
+            if now == self._data_saved:
+                return True
+            if self._data_locked:
+                raise OSError("the file could not be opened at the start")
+            _settingsfile.write_safely(self._data_path, _json_bytes(
+                {key: self._data.get(key, DEFAULTS[key]) for key in READING_DATA_KEYS}
+            ))
+        except (OSError, ValueError, TypeError, RuntimeError) as exc:
+            # RuntimeError: another thread changed a table while it was read.
+            _log.warning("Could not save %s: %s", self._data_path, exc)
+            return False
+        self._data_saved = now
+        return True
+
+    def _save_old(self) -> None:
+        """Write everything to settings.json, as 0.1.34 did.
+
+        Only for a run in which the conversion failed.
+        """
+        try:
+            _settingsfile.write_safely(self._old_path, _json_bytes(self._data))
+        except (OSError, ValueError, TypeError, RuntimeError) as exc:
+            _log.warning("Could not save settings to %s: %s", self._old_path, exc)
+
+    def _say_not_saved(self, name: str) -> None:
+        """Tell the UI that a file could not be saved, once in a run."""
+        if name in self._told or self.on_save_failed is None:
+            return
+        self._told.add(name)
+        try:
+            self.on_save_failed(f"Could not save {name}.")
+        except Exception:
+            _log.exception("Could not say that %s was not saved", name)
+
+    # ── single settings ───────────────────────────────────────────────────
 
     def get(self, key: str, default: Any = None) -> Any:
         return self._data.get(key, default)
@@ -642,6 +960,27 @@ class Settings:
     def set(self, key: str, value: Any) -> None:
         self._data[key] = value
         self.save()
+
+    def reset(self, key: str) -> None:
+        """Put a setting back to its default, and take its line out of the file."""
+        if key == "settings_version":
+            return  # star's own, and always written
+        value = _copy.deepcopy(DEFAULTS[key])
+        with self._lock:
+            self._data[key] = value
+            if key in self._file.settings:
+                self._file.reset(key)
+        self.save()
+
+    def describe(self, key: str) -> _settingsfile.Description:
+        """Return a setting's names, its kind, its default and its file."""
+        if key in self._file.settings:
+            return self._file.describe(key)
+        default = _copy.deepcopy(DEFAULTS[key])
+        file = self._data_path if key in READING_DATA_KEYS else self._file.path
+        return _settingsfile.Description(
+            file.name, "", key, key, _settingsfile.kind_of(default), default
+        )
 
     def __getitem__(self, key: str) -> Any:
         return self._data[key]

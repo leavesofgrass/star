@@ -145,7 +145,8 @@ def test_legacy_rsvp_context_setting_migrates():
     with tempfile.TemporaryDirectory() as td:
         f = Path(td) / "settings.json"
         f.write_text(json.dumps({"qt_rsvp_context": False}), encoding="utf-8")
-        with mock.patch.object(settings_mod, "SETTINGS_FILE", f):
+        new = Path(td) / "settings.toml"
+        with mock.patch.object(settings_mod, "SETTINGS_FILE", new):
             s = settings_mod.Settings()
             assert s.get("qt_rsvp_show_prev") is False
             assert s.get("qt_rsvp_show_next") is False

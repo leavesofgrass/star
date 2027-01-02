@@ -73,14 +73,14 @@ def window(qtbot, tmp_path, monkeypatch):
     """A StarWindow with the welcome doc loaded and TTS neutralised.
 
     The settings file is redirected to a temp path so bookmark writes don't
-    pollute the user's real settings.json.
+    pollute the user's real settings.toml.
     """
     _load_fonts()
     from star import settings as settings_mod
     from star.gui.main_window import StarWindow
     from star.settings import Settings
 
-    monkeypatch.setattr(settings_mod, "SETTINGS_FILE", tmp_path / "settings.json")
+    monkeypatch.setattr(settings_mod, "SETTINGS_FILE", tmp_path / "settings.toml")
 
     win = StarWindow(Settings())
     qtbot.addWidget(win)

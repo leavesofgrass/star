@@ -19,7 +19,7 @@ Design notes
   "Today" is injected (``now``/``today`` parameters) so tests are reproducible
   and the scheduler never reads the wall clock behind the caller's back.
 * **JSON-friendly state.**  An ``sr_state`` is a plain ``dict`` of primitives
-  (see :func:`new_state`) so it round-trips through ``settings.json`` and the
+  (see :func:`new_state`) so it round-trips through ``reading_data.json`` and the
   ``.star/`` sidecars with no custom serializer.
 * **Self-contained.**  Depends only on the standard library; imported freely by
   ``annotations.py`` and the GUI without pulling in Qt or any optional package.

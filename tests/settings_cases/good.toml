@@ -1,0 +1,30 @@
+# My reading setup
+settings_version = 3
+
+[display]
+theme = "onyx"
+show_line_numbers = true
+
+[speech]
+rate = 300  # for email
+
+[speech.speed_presets]
+skim = 400
+
+[highlight]
+speed = 1  # a whole number where a decimal is expected
+color = "#00ffff"
+
+[star]
+tts_volume = 0.5
+library_folders = [
+  "/home/ada/Reading",  # at home
+  "/media/ada/Papers",
+]
+
+[star.keybindings]
+"Ctrl+O" = "Ctrl+Shift+O"
+
+[star.profiles."A name"]
+tts_rate = 200
+theme = "dark"

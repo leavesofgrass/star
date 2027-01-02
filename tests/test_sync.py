@@ -487,7 +487,7 @@ def test_reconcile_before_write_newer_remote_survives(tmp_path):
 def test_conflict_policy_default(tmp_path, monkeypatch):
     from star import settings as settings_mod
     from star.settings import Settings
-    monkeypatch.setattr(settings_mod, "SETTINGS_FILE", tmp_path / "settings.json")
+    monkeypatch.setattr(settings_mod, "SETTINGS_FILE", tmp_path / "settings.toml")
     s = Settings()
     # Key absent from DEFAULTS → helper still returns the safe default.
     assert library._conflict_policy(s) == "newest"

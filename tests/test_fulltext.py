@@ -28,7 +28,7 @@ def library(tmp_path, monkeypatch):
     isolated from one another.
     """
     monkeypatch.setattr(fulltext, "_INDEX_CACHE", tmp_path / "ft_cache.json")
-    monkeypatch.setattr(settings_mod, "SETTINGS_FILE", tmp_path / "settings.json")
+    monkeypatch.setattr(settings_mod, "SETTINGS_FILE", tmp_path / "settings.toml")
     # Isolate the shared-index registry between tests.
     fulltext._INDEX_CACHE_BY_SETTINGS.clear()
 

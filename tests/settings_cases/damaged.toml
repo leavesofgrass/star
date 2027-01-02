@@ -1,0 +1,6 @@
+settings_version = 3
+
+[speech]
+rate = 300
+prefer_voice = "Ada
+auto_play = true

@@ -79,8 +79,8 @@ def test_max_files_cap(tmp_path):
 @pytest.fixture
 def isolated_settings(tmp_path, monkeypatch):
     """A Settings backed by a throwaway file so set()/save() never touch the
-    real user settings.json."""
-    monkeypatch.setattr(settings_mod, "SETTINGS_FILE", tmp_path / "settings.json")
+    real user settings.toml."""
+    monkeypatch.setattr(settings_mod, "SETTINGS_FILE", tmp_path / "settings.toml")
     return Settings()
 
 

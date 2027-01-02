@@ -1,0 +1,20 @@
+{
+  "values": {
+    "speech": {
+      "prefer_voice": "ada"
+    }
+  },
+  "problems": [
+    {
+      "kind": "wrong value",
+      "says": [
+        "editing",
+        "[speech] rate",
+        "[speech] auto_play",
+        "[display] theme",
+        "[display] tab_width",
+        "[display] wrap_width"
+      ]
+    }
+  ]
+}

@@ -516,7 +516,7 @@ def test_preprocess_custom_pronunciations_and_abbreviations():
 def test_preprocess_respects_settings_isolation(tmp_path, monkeypatch):
     # Belt-and-braces: even outside the autouse fixture, a redirected settings
     # file gives clean defaults so the pipeline applies every transform.
-    monkeypatch.setattr(_settings_mod, "SETTINGS_FILE", tmp_path / "s.json")
+    monkeypatch.setattr(_settings_mod, "SETTINGS_FILE", tmp_path / "s.toml")
     out = _preprocess_tts_text("It is 2024 now.", Settings())
     assert "twenty twenty-four" in out
 

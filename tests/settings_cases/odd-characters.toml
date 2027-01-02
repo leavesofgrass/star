@@ -1,0 +1,16 @@
+settings_version = 3
+
+[speech]
+prefer_voice = "Zoë “the reader” \"Ada\" 🦝"
+
+[normalization.pronunciations]
+"naïve \"word\"" = "nah eev"
+"日本" = "nihon"
+"two\nlines" = "one\ttab"
+
+[star]
+dictionary_file = "C:\\Users\\ada\\new terms\\first.json"
+piper_model = 'C:\voices\ada.onnx'
+qt_syllable_sep = '''
+a
+b'''
